@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Track section analyzer</title>
+<meta name="claude:search" content="A measuring tool for micrographs of single laser-deposited tracks in cross-section. Drop in microscope images, check the scale, surface and fusion line, confirm or reject crack candidates, and export a CSV table and annotated images. Works like a small ImageJ panel in the browser; images are processed on the viewer's own computer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e9edf3);--dim:light-dark(#525b69,#a3adbb);--rule:light-dark(#cfd6de,#2d3540);--soft:light-dark(#eef2f6,#181d25);--blue:light-dark(#0b4f8a,#0c3f6d);--link:light-dark(#0b4f8a,#8cc4f5);--red:light-dark(#b30f1c,#ff8a8f);--warn:light-dark(#fff1c9,#3d3210);--ok:light-dark(#0b6b3a,#7fd8a4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-weight:650}h2{font-size:24px;line-height:1.2;font-weight:650}h3{font-size:16px;font-weight:650}
+button,select,input,textarea{font:inherit;color:inherit}
+button,.btn,select{min-height:44px;padding:0 14px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover,.btn:hover{border-color:var(--link)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+input:not([type=checkbox],[type=range],[type=file]),textarea{min-height:44px;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);width:100%}
+input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--blue)}input[type=range]{width:100%;height:32px;accent-color:var(--blue)}
+.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.pad{padding-inline:max(16px,3vw)}
+header{background:var(--blue);color:#fff;padding-block:18px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}
+header p{max-width:64ch;margin-top:6px}header .btn{background:#fff;color:#0b3a66;border-color:#fff;font-weight:650}
+#file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+.btn{outline:3px solid #f0a500;outline-offset:2px}
+#thumbs{display:flex;gap:10px;overflow-x:auto;padding-block:12px;background:var(--soft);border-bottom:1px solid var(--rule)}
+#thumbs button{flex:none;width:132px;height:auto;padding:5px;flex-direction:column;align-items:stretch;gap:3px;text-align:start;font-size:13px;line-height:1.3}
+#thumbs img{width:100%;height:78px;object-fit:cover;border-radius:3px;display:block}#thumbs b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#thumbs [aria-pressed=true]{border-color:var(--link);box-shadow:0 0 0 2px var(--link)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:24px;padding-block:18px 32px}
+#tools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}#tools button{padding:0 11px;font-size:15px}#tools [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}#tools i{flex:1}
+#hint{font-size:15px;color:var(--dim);min-height:24px;margin-bottom:8px}
+#view{position:relative;background:#14171c;border-radius:6px;overflow:hidden;aspect-ratio:4/3;max-height:78vh;width:100%}
+#view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#view.draw canvas{cursor:crosshair}
+#busy{position:absolute;left:12px;top:12px;background:#000c;color:#fff;padding:6px 12px;border-radius:5px;font-size:15px}
+#layers{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:15px}#layers label{display:flex;gap:7px;align-items:center;min-height:32px;cursor:pointer}#layers s{width:18px;height:4px;border-radius:2px}
+aside section{border-top:1px solid var(--rule);padding-block:16px}aside section:first-child{border:0;padding-top:0}aside h2{font-size:19px;margin-bottom:10px}
+.key{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}.key div{line-height:1.25}.key dt{font-size:14px;color:var(--dim)}.key dd{font-size:25px;font-weight:600;font-variant-numeric:tabular-nums}.key small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+.note{background:var(--warn);padding:10px 12px;border-radius:6px;font-size:15px;margin-bottom:10px}.dim{color:var(--dim);font-size:15px}
+.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.row>label{flex:1 1 110px}label>span{display:block;font-size:14px;color:var(--dim);margin-bottom:3px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+#lines{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;max-height:420px;overflow:auto}#lines li{border:1px solid var(--rule);border-radius:6px;padding:8px 10px}#lines li.on{border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
+#lines .seg{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6px}#lines .seg button{justify-content:center;padding:0 4px;font-size:14px;border-radius:0;margin-left:-1px}#lines .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#all{border-top:1px solid var(--rule);margin-top:20px;padding-top:20px}.wide{max-width:1240px;margin-inline:auto}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}th,td{padding:9px 0 9px 14px;text-align:end;border-bottom:1px solid var(--rule);white-space:nowrap}th{font-weight:600;font-size:14px}th:first-child,td:first-child{text-align:start;padding-left:0;max-width:230px;overflow:hidden;text-overflow:ellipsis}td button{min-height:36px;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:18px}
+.how{padding-block:32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:26px 40px}.how p,.how li{max-width:66ch;margin-top:8px}.how ul{padding-left:20px;margin:0}
+dialog{border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);width:min(900px,94vw);padding:20px}dialog::backdrop{background:#000a}dialog img{max-width:100%;max-height:56vh;display:block;margin:12px auto}dialog textarea{height:180px;font:13px/1.4 ui-monospace,Consolas,monospace;margin-block:12px;white-space:pre}
+#drop{position:fixed;inset:0;z-index:9;background:#0b4f8ae0;color:#fff;display:grid;place-items:center;font-size:28px;font-weight:650}[hidden]{display:none!important}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px}aside section:first-child{border-top:1px solid var(--rule);padding-top:16px}}
+</style></head><body>
+<header class="pad"><div><h1>Track section analyzer</h1><p>Measures single-track cross-sections: size, dilution, porosity and cracks. Images are processed on this computer and are not uploaded.</p></div>
+<div><input id="file" type="file" multiple accept="image/*,.tif,.tiff,.bmp"><label class="btn" for="file">Add images</label></div></header>
+<nav id="thumbs" class="pad" aria-label="Images"></nav>
+<main class="pad">
+<div><div id="tools" role="toolbar" aria-label="Tools"></div><p id="hint"></p>
+<div id="view"><canvas id="cv" aria-label="Micrograph with the measured lines"></canvas><div id="busy" role="status" hidden></div></div>
+<div id="layers"></div>
+<section id="all"><h2>All images</h2><div class="scroll" style="margin-top:12px"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+<div class="acts"><button class="pri" id="csv">Save results CSV</button><button id="csvp">Save pore list CSV</button><button id="csvc">Save crack list CSV</button><button id="zip">Save everything (ZIP)</button><label><span>CSV format</span><select id="fmt"><option value="int">1.5 with commas (JMP, Python)</option><option value="de">1,5 with semicolons (German Excel)</option></select></label><button id="clear">Remove all images</button></div>
+<p class="dim" style="margin-top:12px" id="keep">Images and corrections stay in this browser until you remove them. On a shared computer, remove them when you finish.</p></section></div>
+<aside>
+<section><h2 id="name"></h2><div id="warn"></div><dl class="key" id="key"></dl></section>
+<section><h2>Scale</h2><p class="note" id="scalenote"></p><div class="row"><label><span>Bar length in pixels</span><input id="spx" inputmode="decimal"></label><label><span>Bar stands for (µm)</span><input id="sum" inputmode="decimal"></label></div><label class="chk"><input type="checkbox" id="sok">The bar and its label are correct</label></section>
+<section><h2>Cracks</h2><p class="dim" id="crackinfo"></p><ul id="lines"></ul><button id="allno" style="margin-top:10px">Ignore all open candidates</button></section>
+<section><h2>Settings</h2><label class="chk"><input type="checkbox" id="etched"><b>Etched section, fusion line visible</b></label>
+<label><span>Pore darkness limit: <output id="relv"></output> of the metal brightness</span><input type="range" id="rel" min=".25" max=".8" step=".01"></label>
+<label><span>Crack search sensitivity: <output id="sensv"></output></span><input type="range" id="sens" min=".4" max="2.5" step=".1"></label>
+<div class="row"><label><span>Smallest pore (µm)</span><input id="minpore" inputmode="decimal"></label><label><span>Shortest crack (µm)</span><input id="mincrack" inputmode="decimal"></label></div></section>
+<section><h2>Finish this image</h2><label><span>Note for the CSV</span><input id="note" maxlength="300"></label><label class="chk"><input type="checkbox" id="done">I checked the lines, pores and cracks</label><div class="row"><button class="pri" id="png">Save annotated image</button><button id="del">Remove image</button></div></section>
+</aside></main>
+<div class="pad" style="background:var(--soft)"><div class="how wide">
+<section><h2>How it measures</h2><ul><li><b>Base line:</b> a straight line through the substrate surface on both sides of the track.</li><li><b>Width:</b> widest extent of the melted region. On an unetched section, the distance between the two toes.</li><li><b>Height and depth:</b> highest point above and deepest point below the base line.</li><li><b>Dilution (area):</b> melted area below the base line divided by the whole melted area.</li><li><b>Dilution (depth):</b> depth divided by height plus depth.</li><li><b>Porosity:</b> pore area divided by melted metal area. The range shows the result when the darkness limit is moved by 12%.</li></ul></section>
+<section><h2>What needs your eye</h2><ul><li><b>Scale:</b> the program finds the bar but cannot read its label. It assumes 1000 µm until you confirm.</li><li><b>Fusion line:</b> found from the etching contrast. Correct it when it leaves the visible boundary. On an unetched section it is not searched for, so depth and dilution stay empty unless you draw it.</li><li><b>Cracks:</b> thin dark lines are only candidates. Polishing scratches look similar, so nothing counts as a crack until you confirm it. The length covers only the part the program could follow; draw the crack yourself if you see more of it.</li><li><b>Pores:</b> touching pores count as one. A deep scratch or dirt can look like a pore: click it to remove it.</li></ul></section>
+<section><h2>Limits</h2><p>Made for bright-field images with dark mounting resin above and metal below; use Rotate if yours is the other way round. The automatic lines were developed and compared with hand-guided measurements on nine etched sections from one microscope. Unetched sections have not been tested on real images yet.</p><p>Images larger than 1600 pixels are measured at 1600 pixels. Method version <span id="ver"></span>.</p></section></div></div>
+<dialog id="dlg"><h2 id="dt"></h2><p id="dp" style="margin-top:8px"></p><div id="db"></div><div class="row"><button id="dcopy" class="pri">Copy for Excel</button><button id="dclose">Close</button></div></dialog>
+<div id="drop" hidden>Drop the images here</div>
+<script>
+// Image analysis core. No DOM access, so the same function runs in the page and in a Web Worker.
+// Works on an image of at most 1600 x 1200 px; all lengths below are pixels of that image.
+function MicroCore() {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const median = a => { const s = Float64Array.from(a).sort(); return s.length ? s[s.length >> 1] : 0; };
+
+  // ---------- filters ----------
+  function gauss(src, w, h, s) {
+    const r = Math.ceil(3 * s), k = new Float32Array(2 * r + 1); let t = 0;
+    for (let i = -r; i <= r; i++) t += k[i + r] = Math.exp(-(i * i) / (2 * s * s));
+    for (let i = 0; i < k.length; i++) k[i] /= t;
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0, o = y * w; x < w; x++) {
+      let v = 0;
+      if (x >= r && x < w - r) for (let i = -r; i <= r; i++) v += k[i + r] * src[o + x + i];
+      else for (let i = -r; i <= r; i++) v += k[i + r] * src[o + clamp(x + i, 0, w - 1)];
+      tmp[o + x] = v;
+    }
+    for (let y = 0; y < h; y++) for (let i = -r; i <= r; i++) {
+      const a = k[i + r], p = clamp(y + i, 0, h - 1) * w, o = y * w;
+      for (let x = 0; x < w; x++) out[o + x] += a * tmp[p + x];
+    }
+    return out;
+  }
+  // binary erode / dilate with a disc of radius r, through a chamfer-free exact distance transform
+  function edt(mask, w, h) {               // squared distance to the nearest 0 pixel (outside the image counts as 0)
+    const INF = 1e9, g = new Float32Array(w * h), n = Math.max(w, h) + 2;
+    for (let x = 0; x < w; x++) {
+      let d = 0; for (let y = 0; y < h; y++) { d = mask[y * w + x] ? d + 1 : 0; g[y * w + x] = d; }
+      d = 0; for (let y = h - 1; y >= 0; y--) { d = mask[y * w + x] ? d + 1 : 0; const i = y * w + x; if (d < g[i]) g[i] = d; }
+    }
+    const v = new Int32Array(n), z = new Float32Array(n + 1), f = new Float32Array(n), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const o = y * w; f[0] = 0; f[w + 1] = 0; let any = false;
+      for (let x = 0; x < w; x++) { const q = g[o + x]; f[x + 1] = q * q; if (q) any = true; }
+      if (!any) continue;
+      let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+      for (let q = 1; q < w + 2; q++) {
+        let s; do { const p = v[k]; s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p); } while (s <= z[k] && --k >= 0);
+        k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+      }
+      k = 0;
+      for (let q = 1; q <= w; q++) { while (z[k + 1] < q) k++; const d = q - v[k]; out[o + q - 1] = d * d + f[v[k]]; }
+    }
+    return out;
+  }
+  const erode = (m, w, h, r) => { const d = edt(m, w, h), o = new Uint8Array(w * h), t = (r + .5) ** 2; for (let i = 0; i < o.length; i++) o[i] = d[i] > t ? 1 : 0; return o; };
+  const not = m => { const o = new Uint8Array(m.length); for (let i = 0; i < o.length; i++) o[i] = m[i] ? 0 : 1; return o; };
+  function dilate(m, w, h, r) {            // pad so that the border does not count as foreground
+    const W = w + 2, H = h + 2, p = new Uint8Array(W * H).fill(1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p[(y + 1) * W + x + 1] = m[y * w + x] ? 0 : 1;
+    const g = edtOpen(p, W, H), o = new Uint8Array(w * h), t = (r + .5) ** 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[y * w + x] = g[(y + 1) * W + x + 1] <= t ? 1 : 0;
+    return o;
+  }
+  function edtOpen(mask, w, h) {           // as edt, but outside the image is not 0
+    const INF = 1e6, g = new Float32Array(w * h), n = w + 1, out = new Float32Array(w * h);
+    for (let x = 0; x < w; x++) {
+      let d = INF; for (let y = 0; y < h; y++) { d = mask[y * w + x] ? d + 1 : 0; g[y * w + x] = d; }
+      d = INF; for (let y = h - 1; y >= 0; y--) { d = mask[y * w + x] ? d + 1 : 0; const i = y * w + x; if (d < g[i]) g[i] = d; }
+    }
+    const v = new Int32Array(n), z = new Float64Array(n + 1), f = new Float64Array(n);
+    for (let y = 0; y < h; y++) {
+      const o = y * w; for (let x = 0; x < w; x++) { const q = Math.min(g[o + x], 1e4); f[x] = q * q; }
+      let k = 0; v[0] = 0; z[0] = -1e12; z[1] = 1e12;
+      for (let q = 1; q < w; q++) {
+        let s; do { const p = v[k]; s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p); } while (s <= z[k] && --k >= 0);
+        k++; v[k] = q; z[k] = s; z[k + 1] = 1e12;
+      }
+      k = 0; for (let q = 0; q < w; q++) { while (z[k + 1] < q) k++; const d = q - v[k]; out[o + q] = d * d + f[v[k]]; }
+    }
+    return out;
+  }
+  const open = (m, w, h, r) => dilate(erode(m, w, h, r), w, h, r);
+  const close = (m, w, h, r) => not(dilate(not(dilate(m, w, h, r)), w, h, r));
+
+  function label(m, w, h, eight) {
+    const lab = new Int32Array(w * h), q = new Int32Array(w * h), st = [null]; let n = 0;
+    for (let s = 0; s < m.length; s++) if (m[s] && !lab[s]) {
+      let a = 0, b = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; lab[s] = ++n; q[b++] = s;
+      while (a < b) {
+        const i = q[a++], x = i % w, y = (i - x) / w;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+        const L = x > 0, R = x < w - 1, U = y > 0, D = y < h - 1, go = j => { if (m[j] && !lab[j]) { lab[j] = n; q[b++] = j; } };
+        if (L) go(i - 1); if (R) go(i + 1); if (U) go(i - w); if (D) go(i + w);
+        if (eight) { if (L && U) go(i - w - 1); if (R && U) go(i - w + 1); if (L && D) go(i + w - 1); if (R && D) go(i + w + 1); }
+      }
+      const mx = sx / b, my = sy / b;
+      st.push({ area: b, x0, y0, x1, y1, cx: mx, cy: my, c20: sxx / b - mx * mx, c02: syy / b - my * my, c11: sxy / b - mx * my });
+    }
+    return { lab, st, n };
+  }
+
+  // ---------- step 1: image channels ----------
+  function prepare(rgba, w, h) {
+    const N = w * h, g = new Float32Array(N), L = new Float32Array(N), A = new Float32Array(N), B = new Float32Array(N);
+    for (let i = 0, j = 0; i < N; i++, j += 4) {
+      const r = rgba[j], gg = rgba[j + 1], b = rgba[j + 2];
+      g[i] = .299 * r + .587 * gg + .114 * b;
+      L[i] = g[i]; A[i] = r - gg; B[i] = gg - b;          // simple opponent colours, enough to see an etching tint
+    }
+    return { w, h, g, L, A, B };
+  }
+  function otsu(g, idx) {
+    const H = new Float64Array(256); let n = 0;
+    for (const i of idx) { H[clamp(g[i] | 0, 0, 255)]++; n++; }
+    let s = 0; for (let i = 0; i < 256; i++) s += i * H[i];
+    let w0 = 0, s0 = 0, best = -1, t0 = 0, t1 = 0;
+    for (let i = 0; i < 255; i++) {
+      w0 += H[i]; s0 += i * H[i]; if (!w0 || w0 === n) continue;
+      const d = s0 / w0 - (s - s0) / (n - w0), v = w0 * (n - w0) * d * d;
+      if (v > best * 1.0000001) { best = v; t0 = t1 = i; } else if (v >= best) t1 = i;
+    }
+    return (t0 + t1) / 2;
+  }
+
+  // ---------- step 2: scale bar ----------
+  // Longest thin horizontal line of one colour (black or white) in the lower or upper 22 % of the image.
+  function findBar(im) {
+    const { w, h, g } = im; let best = null;
+    const test = (y, dark) => {
+      const o = y * w, on = x => dark ? g[o + x] < 70 : g[o + x] > 235;
+      for (let x = 0; x < w;) {
+        if (!on(x)) { x++; continue; }
+        let e = x; while (e < w && on(e)) e++;
+        const len = e - x;
+        if (len > .04 * w && len < .9 * w && (!best || len > best.len + 1)) {
+          // must be thin: a few rows above and below, the colour is gone for most of the length
+          let up = 0, dn = 0, n = 0; const t = Math.max(6, Math.round(h * .008));
+          for (let q = x + 4; q < e - 4; q += 3) {
+            n++; const a = y - t >= 0 ? g[(y - t) * w + q] : 128, b = y + t < h ? g[(y + t) * w + q] : 128;
+            if (dark ? a > 105 : a < 200) up++; if (dark ? b > 105 : b < 200) dn++;
+          }
+          if (up > .85 * n && dn > .85 * n) best = { len, x0: x, x1: e - 1, y, px: len - 1 };
+        }
+        x = e;
+      }
+    };
+    for (let y = Math.round(h * .78); y < h - 3; y++) { test(y, true); test(y, false); }
+    if (!best) for (let y = 3; y < h * .22; y++) { test(y, true); test(y, false); }
+    return best;
+  }
+
+  // ---------- step 3: metal, surface and base line ----------
+  function surface(im, erase) {
+    const { w, h, g } = im, b = gauss(g, w, h, 1.5), cut = Math.round(h * .92), idx = [];
+    for (let i = 0; i < cut * w; i += 3) idx.push(i);
+    const t = otsu(b, idx); let m = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) m[i] = b[i] > t ? 1 : 0;
+    for (const e of erase || []) disc(m, w, h, e, 0);
+    m = open(m, w, h, 1);
+    const { lab, st, n } = label(m, w, h, false);
+    let big = 1; for (let i = 1; i <= n; i++) if (st[i].area > st[big]?.area) big = i;
+    const keep = i => i && st[i].area > .04 * st[big].area && st[i].y1 > h * .8;   // a deep scratch may split the metal
+    const top = new Float32Array(w).fill(-1), metal = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) metal[i] = keep(lab[i]) ? 1 : 0;
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (metal[y * w + x]) { top[x] = y; break; }
+    let last = -1; for (let x = 0; x < w; x++) if (top[x] >= 0) { if (last < 0) top.fill(top[x], 0, x); else for (let q = last + 1; q < x; q++) top[q] = top[last] + (top[x] - top[last]) * (q - last) / (x - last); last = x; }
+    if (last >= 0) top.fill(top[last], last);
+    // bridge narrow notches (scratches and small open pores): grey closing of the height, 25 px
+    const R = 12, lo = new Float32Array(w), out = new Float32Array(w);
+    for (let x = 0; x < w; x++) { let v = 1e9; for (let q = Math.max(0, x - R); q <= Math.min(w - 1, x + R); q++) v = Math.min(v, top[q]); lo[x] = v; }
+    for (let x = 0; x < w; x++) { let v = -1e9; for (let q = Math.max(0, x - R); q <= Math.min(w - 1, x + R); q++) v = Math.max(v, lo[q]); out[x] = v; }
+    const med = new Float32Array(w); for (let x = 0; x < w; x++) med[x] = median(out.subarray(Math.max(0, x - 2), x + 3));
+    return { metal, top: med, t };
+  }
+  function disc(m, w, h, e, v) {
+    const r = e.r; for (let y = Math.max(0, Math.floor(e.y - r)); y <= Math.min(h - 1, e.y + r); y++) for (let x = Math.max(0, Math.floor(e.x - r)); x <= Math.min(w - 1, e.x + r); x++) if ((x - e.x) ** 2 + (y - e.y) ** 2 <= r * r) m[y * w + x] = v;
+  }
+  function rng(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // RANSAC line through the surface outside [x0, x1]; without a range, the lowest line that many columns share
+  function baseline(top, w, x0, x1) {
+    const R = rng(7), xs = [];
+    for (let x = 5; x < w - 5; x++) if (x0 == null || x < Math.max(x0 - 15, 60) || x > Math.min(x1 + 15, w - 60)) xs.push(x);
+    let best = -1e9, bm = 0, bc = median(top);
+    for (let k = 0; k < 900; k++) {
+      const i = xs[R() * xs.length | 0], j = xs[R() * xs.length | 0]; if (Math.abs(i - j) < w * .1) continue;
+      const m = (top[j] - top[i]) / (j - i); if (Math.abs(m) > .12) continue; const c = top[i] - m * i;
+      let s = 0; for (let q = 0; q < xs.length; q += 2) { const d = top[xs[q]] - m * xs[q] - c; if (Math.abs(d) < 4) s++; }
+      if (s > best) { best = s; bm = m; bc = c; }
+    }
+    let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (const x of xs) if (Math.abs(top[x] - bm * x - bc) < 4) { n++; sx += x; sy += top[x]; sxx += x * x; sxy += x * top[x]; }
+    if (n > 20) { const d = n * sxx - sx * sx; bm = (n * sxy - sx * sy) / d; bc = (sy - bm * sx) / n; }
+    return { m: bm, c: bc, support: n / xs.length };
+  }
+
+  // ---------- step 4: fusion boundary ----------
+  function valid(im, sf) {                  // metal pixels that are neither pore nor scratch
+    const { w, h, g } = im, b = gauss(g, w, h, 1.5), v = [];
+    for (let y = 0; y < h * .92; y += 3) for (let x = 0; x < w; x += 3) if (y > sf.top[x] + 4) v.push(b[y * w + x]);
+    const med = median(v); let d = new Uint8Array(w * h);
+    for (let i = 0; i < d.length; i++) d[i] = b[i] < .55 * med ? 1 : 0;
+    d = dilate(open(d, w, h, 3), w, h, 5);
+    const o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[y * w + x] = y > sf.top[x] + 4 && !d[y * w + x] ? 1 : 0;
+    return { ok: o, dark: d, med };
+  }
+  function features(im, bar) {
+    const { w, h, g } = im, f = [gauss(im.L, w, h, 3), gauss(im.A, w, h, 3), gauss(im.B, w, h, 3)], lo = gauss(g, w, h, 4), e = new Float32Array(w * h);
+    for (let i = 0; i < e.length; i++) e[i] = Math.min((g[i] - lo[i]) ** 2, 3000);
+    const t = gauss(e, w, h, 5); for (let i = 0; i < t.length; i++) t[i] = Math.sqrt(t[i]); f.push(t);
+    return f;
+  }
+
+  const at = (l, x) => l.m * x + l.c;
+  function solve(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let j = i; j < n; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
+      [M[i], M[p]] = [M[p], M[i]]; if (Math.abs(M[i][i]) < 1e-12) M[i][i] = 1e-12;
+      for (let j = 0; j < n; j++) if (j !== i) { const f = M[j][i] / M[i][i]; for (let k = i; k <= n; k++) M[j][k] -= f * M[i][k]; }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+
+  // First guess: the smooth bowl below the base line that separates best from the metal just around it.
+  // Features are averaged in 8 px cells; slow lighting changes are removed with a plane fitted to the substrate.
+  function guess(im, sf, v, F) {
+    const { w, h } = im, q = 8, W = Math.floor(w / q), H = Math.floor(h * .92 / q), K = F.length, floor = [1.5, .4, .4, .5];
+    const cell = new Float32Array(W * H * K), n = new Float32Array(W * H), dark = new Float32Array(W * H), use = [];
+    let line = baseline(sf.top, w), best = null;
+    for (let y = 0; y < H * q; y += 2) for (let x = 0; x < W * q; x += 2) {
+      const i = y * w + x, c = (y / q | 0) * W + (x / q | 0);
+      if (v.ok[i]) { n[c]++; for (let k = 0; k < K; k++) cell[c * K + k] += F[k][i]; } else if (y > sf.top[x] + 4) dark[c]++;
+    }
+    for (let c = 0; c < W * H; c++) if (n[c] > 4) { for (let k = 0; k < K; k++) cell[c * K + k] /= n[c]; use.push(c); }
+    const X = c => c % W, Y = c => c / W | 0, yb = x => at(line, (x + .5) * q) / q;
+    let ref = use.filter(c => Y(c) > yb(X(c)) + .45 * (H - yb(X(c))));
+    if (ref.length < 50) return null;
+    for (let it = 0; it < 3; it++) {
+      const P = [], S = [];
+      for (let k = 0; k < K; k++) {
+        const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+        for (const c of ref) { const r = [1, X(c) / W - .5, Y(c) / H - .5], f = cell[c * K + k]; for (let i = 0; i < 3; i++) { b[i] += r[i] * f; for (let j = 0; j < 3; j++) A[i][j] += r[i] * r[j]; } }
+        A[1][1] += ref.length * .01; A[2][2] += ref.length * .01;
+        const p = solve(A, b); let s = 0; P.push(p);
+        for (const c of ref) s += (cell[c * K + k] - p[0] - p[1] * (X(c) / W - .5) - p[2] * (Y(c) / H - .5)) ** 2;
+        S.push(Math.sqrt(s / ref.length) + floor[k]);
+      }
+      const s = K + 2, Z = new Float32Array(W * (H + 1) * s); let N = 0, DT = 0;     // cumulative sums down each column
+      for (let x = 0; x < W; x++) {
+        for (let y = Math.max(0, Math.round(yb(x))); y < H; y++) {
+          const c = y * W + x, o = (x * (H + 1) + y + 1) * s; for (let k = 0; k < s; k++) Z[o + k] = Z[o - s + k];
+          if (n[c] > 4) { for (let k = 0; k < K; k++) Z[o + k] += clamp((cell[c * K + k] - P[k][0] - P[k][1] * (X(c) / W - .5) - P[k][2] * (Y(c) / H - .5)) / S[k], -4, 4); Z[o + K]++; N++; }
+          Z[o + K + 1] += dark[c] / 16;
+        }
+        DT += Z[(x * (H + 1) + H) * s + K + 1];
+      }
+      const score = b => {
+        const a = b.xr - b.xl, L = Math.max(3, b.d * .5), m = [0, 0, 0, 0], o2 = [0, 0, 0, 0]; let nn = 0, dd = 0, area = 0, on = 0;
+        for (let x = Math.max(0, Math.ceil(b.xl - L)); x <= Math.min(W - 1, b.xr + L); x++) {
+          const u = (x - b.xl) / a, inn = u > 0 && u < 1, yy = yb(x), y0 = Math.max(0, Math.round(yy)), dep = inn ? b.d * Math.sqrt(1 - Math.pow(Math.abs(2 * Math.pow(u, b.sk) - 1), b.p)) : 0;
+          const base = x * (H + 1), t = Math.max(y0, Math.min(H, Math.round(yy + dep))), t2 = Math.min(H, Math.round(yy + dep + (inn ? L : Math.max(0, L + Math.min(u, 1 - u) * a))));
+          const i0 = (base + y0) * s, i1 = (base + t) * s;
+          if (t > y0) { area += t - y0; nn += Z[i1 + K] - Z[i0 + K]; dd += Z[i1 + K + 1] - Z[i0 + K + 1]; for (let k = 0; k < K; k++) m[k] += Z[i1 + k] - Z[i0 + k]; }
+          if (t2 > t) { const i2 = (base + t2) * s; on += Z[i2 + K] - Z[i1 + K]; for (let k = 0; k < K; k++) o2[k] += Z[i2 + k] - Z[i1 + k]; }
+        }
+        if (nn < 12 || on < 12) return -1;
+        let D = 0; for (let k = 0; k < K; k++) D += Math.min((m[k] / nn - o2[k] / on) ** 2, 16);
+        return Math.sqrt(D + 40 * Math.max(0, dd / area - (DT - dd) / Math.max(1, N - nn))) * Math.pow(nn * on / (nn + on), .4);
+      };
+      let b = { s: -1 }; const yM = H - yb(W / 2);
+      for (let xl = 2; xl < W - 12; xl += 5) for (let xr = xl + 8; xr < W - 2; xr += 5) for (let d = 3; d < Math.min(yM * .8, (xr - xl) * .65); d += Math.max(1.5, d * .2)) { const c = { xl, xr, d, p: 2, sk: 1 }; c.s = score(c); if (c.s > b.s) b = c; }
+      if (b.s < 0) return null;
+      for (const t of [3, 1.5, .7, .4]) for (let r = 0; r < 12; r++) {
+        let ch = false;
+        for (const [l, rr, d, p, k] of [[t, 0, 0, 0, 0], [-t, 0, 0, 0, 0], [0, t, 0, 0, 0], [0, -t, 0, 0, 0], [0, 0, t, 0, 0], [0, 0, -t, 0, 0], [t, t, 0, 0, 0], [-t, -t, 0, 0, 0], [t, -t, 0, 0, 0], [-t, t, 0, 0, 0], [0, 0, 0, .4, 0], [0, 0, 0, -.4, 0], [0, 0, 0, 0, .08], [0, 0, 0, 0, -.08]]) {
+          const c = { xl: Math.max(1, b.xl + l), xr: Math.min(W - 2, b.xr + rr), d: b.d + d, p: clamp(b.p + p, 1.6, 4), sk: clamp(b.sk + k, .6, 1.6) };
+          if (c.d < 2 || c.xr - c.xl < 6) continue; c.s = score(c); if (c.s > b.s * 1.0005) { b = c; ch = true; }
+        }
+        if (!ch) break;
+      }
+      best = b; line = baseline(sf.top, w, b.xl * q, b.xr * q);
+      const inside = c => { const x = X(c), u = (x + .5 - b.xl) / (b.xr - b.xl); if (u < -.05 || u > 1.05) return false; return Y(c) < yb(x) + 1.25 * b.d * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(2 * Math.pow(clamp(u, 0, 1), b.sk) - 1), b.p))) + 2; };
+      ref = use.filter(c => Y(c) > yb(X(c)) + 1 && !inside(c));
+    }
+    const b = best, pts = [];
+    for (let i = 0; i <= 14; i++) { const u = .5 - .5 * Math.cos(Math.PI * i / 14), x = (b.xl + u * (b.xr - b.xl)) * q; pts.push([x, at(line, x) + b.d * q * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(2 * Math.pow(u, b.sk) - 1), b.p)))]); }
+    return { pts, line, score: b.s, atEdge: b.xl < 3 || b.xr > W - 4 };
+  }
+
+  function resample(p, step, smooth = 1) {
+    const s = [0]; for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    const T = s[s.length - 1], n = Math.max(2, Math.floor(T / step)), c = [];
+    for (let i = 0, j = 0; i < n; i++) { const t = T * i / (n - 1); while (j < s.length - 2 && s[j + 1] < t) j++; const f = (t - s[j]) / Math.max(1e-9, s[j + 1] - s[j]); c.push([p[j][0] + f * (p[j + 1][0] - p[j][0]), p[j][1] + f * (p[j + 1][1] - p[j][1])]); }
+    if (!smooth) return c;
+    const g = i => i < 0 ? [2 * c[0][0] - c[Math.min(n - 1, -i)][0], 2 * c[0][1] - c[Math.min(n - 1, -i)][1]] : i >= n ? [2 * c[n - 1][0] - c[Math.max(0, 2 * n - 2 - i)][0], 2 * c[n - 1][1] - c[Math.max(0, 2 * n - 2 - i)][1]] : c[i];
+    return c.map((_, i) => { let x = 0, y = 0, t = 0; for (let k = -12; k <= 12; k++) { const a = Math.exp(-k * k / 50), q = g(i + k); x += a * q[0]; y += a * q[1]; t += a; } return [x / t, y / t]; });
+  }
+
+  // Pull a rough line onto the strongest etching contrast near it (linear discriminant + dynamic programming).
+  function snap(im, F, ok, guide, BAND) {
+    const { w, h } = im, K = F.length, c = resample(guide, 3), n = c.length, M = BAND + 22, m = 2 * M + 1, L = 18;
+    const nr = c.map((_, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [-y / l, x / l]; });
+    const V = new Uint8Array(n * m), D = new Float32Array(n * m * K), mA = new Float64Array(K), mB = new Float64Array(K); let nA = 0, nB = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const o = j - M, x = Math.round(c[i][0] + o * nr[i][0]), y = Math.round(c[i][1] + o * nr[i][1]); if (x < 0 || y < 0 || x >= w || y >= h || !ok[y * w + x]) continue;
+      const e = i * m + j; V[e] = 1; for (let k = 0; k < K; k++) D[e * K + k] = F[k][y * w + x];
+      if (o < -14) { nA++; for (let k = 0; k < K; k++) mA[k] += D[e * K + k]; } else if (o > 14) { nB++; for (let k = 0; k < K; k++) mB[k] += D[e * K + k]; }
+    }
+    if (nA < 50 || nB < 50) return { pts: c, contrast: 0 };
+    for (let k = 0; k < K; k++) { mA[k] /= nA; mB[k] /= nB; }
+    const Sw = Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => i === j ? 1e-3 : 0));
+    for (let e = 0; e < n * m; e++) if (V[e]) { const o = e % m - M, u = o < -14 ? mA : o > 14 ? mB : null; if (!u) continue; const nn = o < 0 ? nA : nB; for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) Sw[i][j] += (D[e * K + i] - u[i]) * (D[e * K + j] - u[j]) / nn; }
+    const wv = solve(Sw, Array.from(mA, (v, k) => v - mB[k])); let nn = 0; for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) nn += wv[i] * Sw[i][j] * wv[j]; nn = Math.sqrt(nn) || 1;
+    const B = 2 * BAND + 1; let gain = new Float32Array(n * B);
+    for (let i = 0; i < n; i++) {
+      const cs = new Float64Array(m + 1), cv = new Float64Array(m + 1);
+      for (let j = 0; j < m; j++) { const e = i * m + j; let v = 0; if (V[e]) for (let k = 0; k < K; k++) v += D[e * K + k] * wv[k] / nn; cs[j + 1] = cs[j] + v; cv[j + 1] = cv[j] + V[e]; }
+      for (let j = 0; j < B; j++) { const t = j + M - BAND, a = cv[t] - cv[t - L], b = cv[t + 1 + L] - cv[t + 1]; if (Math.min(a, b) >= 6) gain[i * B + j] = (cs[t] - cs[t - L]) / a - (cs[t + 1 + L] - cs[t + 1]) / b; }
+    }
+    const sm = new Float32Array(n * B);
+    for (let i = 0; i < n; i++) for (let j = 0; j < B; j++) { let v = 0, t = 0; for (let k = -6; k <= 6; k++) { const a = Math.exp(-k * k / 18); v += a * gain[clamp(i + k, 0, n - 1) * B + j]; t += a; } sm[i * B + j] = v / t; }
+    const Dp = new Float64Array(n * B), Pp = new Int8Array(n * B);
+    for (let i = 0; i < n; i++) for (let j = 0; j < B; j++) {
+      const o = j - BAND; let cost = -sm[i * B + j] + .0006 * o * o; if (i === 0 || i === n - 1) cost += .004 * o * o;
+      if (i) { let b = 1e18, p = 0; for (let k = -1; k <= 1; k++) if (j - k >= 0 && j - k < B) { const v = Dp[(i - 1) * B + j - k] + .12 * Math.abs(k); if (v < b) { b = v; p = k; } } cost += b; Pp[i * B + j] = p; }
+      Dp[i * B + j] = cost;
+    }
+    let j = 0; for (let k = 1; k < B; k++) if (Dp[(n - 1) * B + k] < Dp[(n - 1) * B + j]) j = k;
+    const pts = new Array(n), gs = [];
+    for (let i = n - 1; i >= 0; i--) { pts[i] = [c[i][0] + (j - BAND) * nr[i][0], c[i][1] + (j - BAND) * nr[i][1]]; if (sm[i * B + j]) gs.push(sm[i * B + j]); j -= Pp[i * B + j]; }
+    return { pts: resample(pts, 3), contrast: gs.length ? median(gs) : 0 };
+  }
+  // Extend or trim both ends so that the boundary starts and ends on the base line.
+  function toToes(p, line) {
+    let a = 0, b = p.length - 1; const f = q => q[1] - at(line, q[0]);
+    while (a < b - 4 && f(p[a]) < 0) a++; while (b > a + 4 && f(p[b]) < 0) b--;
+    const q = p.slice(a, b + 1), end = (e, i) => { const d = f(e); if (d < 1) return []; const dx = clamp((e[0] - i[0]) / Math.max(1, Math.abs(e[1] - i[1])), -.8, .8) * d; return [[e[0] + dx, at(line, e[0] + dx)]]; };
+    return [...end(q[0], q[Math.min(8, q.length - 1)]), ...q, ...end(q[q.length - 1], q[Math.max(0, q.length - 9)])];
+  }
+
+  // ---------- step 5: regions and pores ----------
+  function fillPoly(p, w, h) {
+    const m = new Uint8Array(w * h); let y0 = 1e9, y1 = -1e9; for (const q of p) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(h - 1, y1); y++) {
+      const X = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; if ((a[1] <= y) !== (b[1] <= y)) X.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+      X.sort((a, b) => a - b); for (let k = 0; k + 1 < X.length; k += 2) for (let x = Math.max(0, Math.ceil(X[k])); x <= Math.min(w - 1, X[k + 1]); x++) m[y * w + x] = 1;
+    }
+    return m;
+  }
+  // st: {top, line, fus (or null), sx:[x0,x1]}; returns class map 1 = above base line, 2 = melted substrate, 3 = undercut
+  function regions(st, w, h) {
+    const { top, line, fus, sx } = st, cls = new Uint8Array(w * h);
+    if (fus) { const a = fus[0], b = fus[fus.length - 1], m = fillPoly([[a[0], at(line, a[0]) - 6], ...fus, [b[0], at(line, b[0]) - 6]], w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (m[i] && y >= at(line, x)) cls[i] = y >= top[x] ? 2 : 3; } }
+    for (let x = Math.max(0, Math.ceil(sx[0])); x <= Math.min(w - 1, sx[1]); x++) for (let y = Math.max(0, Math.ceil(top[x])); y < Math.min(h, at(line, x)); y++) cls[y * w + x] = 1;
+    return cls;
+  }
+  function geometry(st, cls, mmpx) {
+    const { top, line, fus, sx } = st, k = mmpx, cs = Math.cos(Math.atan(line.m)), n = [0, 0, 0, 0]; for (let i = 0; i < cls.length; i++) n[cls[i]]++;
+    let H = 0, xh = sx[0], D = 0, pd = null, x0 = sx[0], x1 = sx[1];
+    for (let x = Math.ceil(sx[0]); x <= sx[1]; x++) { const v = (at(line, x) - top[x]) * cs; if (v > H) { H = v; xh = x; } }
+    if (fus) { x0 = 1e9; x1 = -1e9; for (const p of fus) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); const v = (p[1] - at(line, p[0])) * cs; if (v > D) { D = v; pd = p; } } }
+    const Aa = n[1] * k * k, As = (n[2] + n[3]) * k * k;
+    return { width_mm: (x1 - x0) * k, height_mm: H * k, depth_mm: fus ? D * k : null, dilution_depth_pct: fus ? 100 * D / (H + D) : null, dilution_area_pct: fus ? 100 * As / (Aa + As) : null, bead_area_mm2: Aa, melted_substrate_area_mm2: fus ? As : null, undercut_area_mm2: fus ? n[3] * k * k : null, region_area_mm2: (n[1] + n[2]) * k * k, aspect_ratio_w_h: H > 0 ? (x1 - x0) / H : null, _xh: xh, _pd: pd, _x0: x0, _x1: x1 };
+  }
+  function box(cls, w, h, pad) { let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cls[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return x1 < x0 ? null : [Math.max(0, x0 - pad), Math.max(0, y0 - pad), Math.min(w - 1, x1 + pad), Math.min(h - 1, y1 + pad)]; }
+
+  function findPores(im, cls, mmpx, rel, minUm, lines) {
+    const { w, h, g } = im, bb = box(cls, w, h, 8); if (!bb) return { list: [], thr: 0, level: 0, area: 0 };
+    const [X0, Y0, X1, Y1] = bb, W = X1 - X0 + 1, H = Y1 - Y0 + 1, sub = new Float32Array(W * H), reg = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y + Y0) * w + x + X0, c = cls[i]; sub[y * W + x] = g[i]; reg[y * W + x] = c === 1 || c === 2 ? 1 : 0; }
+    const core = erode(reg, W, H, 4), vals = []; for (let i = 0; i < core.length; i += 2) if (core[i]) vals.push(sub[i]);
+    if (vals.length < 20) for (let i = 0; i < reg.length; i++) if (reg[i]) vals.push(sub[i]);
+    vals.sort((a, b) => a - b); const level = vals[Math.floor(vals.length * .6)] || 128, b = gauss(sub, W, H, 1);
+    const run = thr => {
+      let d = new Uint8Array(W * H); for (let i = 0; i < d.length; i++) d[i] = reg[i] && b[i] < thr ? 1 : 0;
+      d = close(d, W, H, 1);
+      const hol = label(not(d), W, H, false);                  // fill bright reflections inside a pore
+      const dl = label(d, W, H, false);
+      for (let i = 1; i <= hol.n; i++) { const s = hol.st[i]; if (s.x0 === 0 || s.y0 === 0 || s.x1 === W - 1 || s.y1 === H - 1) continue; let host = 0; for (let x = s.x0; x <= s.x1 && !host; x++) if (hol.lab[s.y0 * W + x] === i) host = dl.lab[(s.y0 - 1) * W + x]; if (host && s.area < .54 * dl.st[host].area) for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (hol.lab[y * W + x] === i) d[y * W + x] = 1; }
+      for (let i = 0; i < d.length; i++) if (!reg[i]) d[i] = 0;
+      d = open(d, W, H, 2);
+      if (lines && lines.length) {                             // on a known scratch keep only what is wider than the scratch
+        const big = open(d, W, H, 6);
+        for (const l of lines) for (const p of resample(l, 2, 0)) for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) { const a = Math.round(p[0]) - X0 + x, c = Math.round(p[1]) - Y0 + y; if (a >= 0 && c >= 0 && a < W && c < H && x * x + y * y <= 64) d[c * W + a] &= big[c * W + a]; }
+      }
+      const { lab, st, n } = label(d, W, H, false), dt = edt(d, W, H), mx = new Float32Array(n + 1); for (let i = 0; i < lab.length; i++) if (dt[i] > mx[lab[i]]) mx[lab[i]] = dt[i];
+      const amin = Math.PI / 4 * (minUm / 1000 / mmpx) ** 2, list = [];
+      for (let i = 1; i <= n; i++) {
+        const s = st[i]; if (s.area < amin) continue; const r = Math.sqrt((s.c20 - s.c02) ** 2 + 4 * s.c11 ** 2), el = Math.sqrt((s.c20 + s.c02 + r + .17) / Math.max(s.c20 + s.c02 - r + .17, 1e-6)), th = 2 * Math.sqrt(mx[i]);
+        if (el < 3.5 || th > 14) list.push({ id: i, area: s.area, cx: s.cx + X0, cy: s.cy + Y0, el, th, s });
+      }
+      return { list, lab };
+    };
+    const thr = rel * level, a = run(thr), lo = run(thr * .88), hi = run(thr * 1.12), sum = q => q.list.reduce((s, p) => s + p.area, 0);
+    for (const p of a.list) { p.outline = trace(a.lab, W, H, p.id, p.s).map(q => [q[0] + X0, q[1] + Y0]); p.d_um = Math.sqrt(4 * p.area / Math.PI) * mmpx * 1000; delete p.s; }
+    return { list: a.list, thr, level, range: [sum(lo), sum(hi)] };
+  }
+  // outer contour of one labelled blob, along pixel edges
+  function trace(lab, W, H, id, s) {
+    let x = 0, y = s.y0; for (let q = s.x0; q <= s.x1; q++) if (lab[y * W + q] === id) { x = q; break; }
+    const on = (a, b) => a >= 0 && b >= 0 && a < W && b < H && lab[b * W + a] === id, out = [], sx = x, sy = y; let d = 0, n = 0;   // d: 0 right, 1 down, 2 left, 3 up; blob on the right-hand side
+    do {
+      out.push([x - .5, y - .5]);
+      if (d === 0) x++; else if (d === 1) y++; else if (d === 2) x--; else y--;
+      const A = on(x - 1, y - 1), B = on(x, y - 1), C = on(x - 1, y), D = on(x, y);
+      const [fl, fr] = d === 0 ? [B, D] : d === 1 ? [D, C] : d === 2 ? [C, A] : [A, B];
+      if (!fr) d = (d + 1) & 3; else if (fl) d = (d + 3) & 3;
+    } while ((x !== sx || y !== sy) && ++n < 2e5);
+    return out;
+  }
+
+  // ---------- step 6: dark lines = crack candidates or scratches ----------
+  function ridges(im) {
+    const { w, h, g } = im, out = new Float32Array(w * h);
+    for (const s of [1.6, 2.6]) {
+      const b = gauss(g, w, h, s), k = s * s;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x, xx = b[i - 1] + b[i + 1] - 2 * b[i], yy = b[i - w] + b[i + w] - 2 * b[i], xy = (b[i + w + 1] + b[i - w - 1] - b[i + w - 1] - b[i - w + 1]) / 4;
+        const r = Math.sqrt((xx - yy) ** 2 / 4 + xy * xy), l1 = (xx + yy) / 2 + r, l2 = (xx + yy) / 2 - r, v = k * (l1 - Math.max(0, l2) * 1.5); if (v > out[i]) out[i] = v;
+      }
+    }
+    return out;
+  }
+  function thin(m, w, h) {                  // Zhang-Suen skeleton
+    let ch = true; const N = [-w, -w + 1, 1, w + 1, w, w - 1, -1, -w - 1], p = new Uint8Array(8); let act = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (m[y * w + x]) act.push(y * w + x);
+    for (let x = 0; x < w; x++) m[x] = m[(h - 1) * w + x] = 0; for (let y = 0; y < h; y++) m[y * w] = m[y * w + w - 1] = 0;
+    while (ch) {
+      ch = false;
+      for (let s = 0; s < 2; s++) {
+        const del = [];
+        for (const i of act) { let b = 0, a = 0; for (let k = 0; k < 8; k++) b += p[k] = m[i + N[k]]; if (b < 2 || b > 6) continue; for (let k = 0; k < 8; k++) if (!p[k] && p[(k + 1) & 7]) a++; if (a !== 1) continue; if (s ? p[0] * p[2] * p[6] || p[0] * p[4] * p[6] : p[0] * p[2] * p[4] || p[2] * p[4] * p[6]) continue; del.push(i); }
+        for (const i of del) m[i] = 0; if (del.length) { ch = true; act = act.filter(i => m[i]); }
+      }
+    }
+    return m;
+  }
+  function longest(px, w) {                 // longest shortest-path through a skeleton blob
+    const set = new Map(px.map((i, k) => [i, k])), N = [-w, 1, w, -1, -w + 1, w + 1, w - 1, -w - 1], far = s => {
+      const D = new Float32Array(px.length).fill(1e9), P = new Int32Array(px.length).fill(-1), q = [s]; D[s] = 0; let e = s;
+      for (let a = 0; a < q.length; a++) { const u = q[a]; for (let k = 0; k < 8; k++) { const v = set.get(px[u] + N[k]); if (v === undefined) continue; const d = D[u] + (k < 4 ? 1 : 1.414); if (d < D[v] - 1e-3) { D[v] = d; P[v] = u; q.push(v); } } }
+      for (let i = 0; i < D.length; i++) if (D[i] < 1e8 && D[i] > D[e]) e = i; return [e, P];
+    };
+    const [a] = far(0), [b, P] = far(a), path = []; for (let v = b; v >= 0; v = P[v]) path.push([px[v] % w, Math.floor(px[v] / w)]); return path;
+  }
+  function fitLine(p) { let x = 0, y = 0, a = 0, b = 0, c = 0; for (const q of p) { x += q[0]; y += q[1]; } x /= p.length; y /= p.length; for (const q of p) { a += (q[0] - x) ** 2; b += (q[1] - y) ** 2; c += (q[0] - x) * (q[1] - y); } const t = .5 * Math.atan2(2 * c, a - b), u = [Math.cos(t), Math.sin(t)]; let s = 0; for (const q of p) s += ((q[1] - y) * u[0] - (q[0] - x) * u[1]) ** 2; return { x, y, u, rms: Math.sqrt(s / p.length) }; }
+  function lineShare(p, tol) {              // largest share of the path that lies on one straight line
+    let best = 0; const n = p.length, st = Math.max(1, Math.floor(n / 14));
+    for (let i = 0; i < n; i += st) for (let j = i + Math.max(8, n >> 2); j < n; j += st) { const a = p[i], b = p[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[0] - a[0]) / l, v = (b[1] - a[1]) / l; let c = 0; for (const q of p) if (Math.abs((q[1] - a[1]) * u - (q[0] - a[0]) * v) <= tol) c++; if (c > best) best = c; }
+    return best / n;
+  }
+  function findLines(im, cls, sf, line, mmpx, sens, minUm) {
+    const { w, h } = im, R = ridges(im), reg = new Uint8Array(w * h); for (let i = 0; i < reg.length; i++) reg[i] = cls[i] === 1 || cls[i] === 2 ? 1 : 0;
+    const bb = box(cls, w, h, 0); if (!bb) return [];
+    const lev = []; for (let y = bb[1]; y <= bb[3]; y += 2) for (let x = bb[0]; x <= bb[2]; x += 2) if (reg[y * w + x]) lev.push(im.g[y * w + x]); lev.sort((a, b) => a - b); const level = lev[Math.floor(lev.length * .6)] || 128;
+    const inReg = dilate(reg, w, h, 10), blob = new Uint8Array(w * h), soft = gauss(im.g, w, h, 1.5); for (let i = 0; i < blob.length; i++) blob[i] = soft[i] < .55 * level ? 1 : 0;
+    const round = dilate(open(blob, w, h, 5), w, h, 5), hi = level * .16 / sens, lo = level * .07 / sens;   // real pores make ridges at their rim: leave them out
+    const cand = new Uint8Array(w * h);
+    for (let y = 2; y < h * .93; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; if (y > sf.top[x] + 6 && !round[i] && R[i] > lo) cand[i] = 1; }
+    const { lab, st, n } = label(cand, w, h, true), strong = new Int32Array(n + 1), inside = new Int32Array(n + 1);
+    for (let i = 0; i < lab.length; i++) if (lab[i]) { if (R[i] > hi) strong[lab[i]]++; if (inReg[i]) inside[lab[i]]++; }
+    const minPx = Math.max(24, minUm / 1000 / mmpx), keep = new Uint8Array(w * h);
+    for (let i = 0; i < lab.length; i++) { const l = lab[i]; if (l && strong[l] >= 5 && st[l].area >= 10 && inside[l]) keep[i] = 1; }
+    const sk = thin(close(keep, w, h, 3), w, h), s2 = label(sk, w, h, true), px = Array.from({ length: s2.n + 1 }, () => []); for (let i = 0; i < sk.length; i++) if (s2.lab[i]) px[s2.lab[i]].push(i);
+    const nearFus = new Uint8Array(w * h); if (sf.fus) for (const q of resample(sf.fus, 3, 0)) disc(nearFus, w, h, { x: q[0], y: q[1], r: 9 }, 1);
+    const val = (x, y) => soft[clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1)], contrast = p => {   // how much darker than the metal 7 px to either side
+      const d = []; for (let i = 0; i < p.length; i += 2) { const a = p[Math.max(0, i - 4)], b = p[Math.min(p.length - 1, i + 4)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = -(b[1] - a[1]) / l * 7, v = (b[0] - a[0]) / l * 7, [x, y] = p[i]; d.push(Math.min(val(x + u, y + v), val(x - u, y - v)) - val(x, y)); }
+      return median(d) / level;
+    };
+    const out = [], P = (x, y) => { x = Math.round(x); y = Math.round(y); let v = 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const X = x + a, Y = y + b; if (X >= 0 && Y >= 0 && X < w && Y < h) v = Math.max(v, R[Y * w + X]); } return v; };
+    for (let k = 1; k <= s2.n; k++) {
+      if (px[k].length < minPx * .8) continue; let path = longest(px[k], w), len = 0; for (let i = 4; i < path.length; i += 4) len += Math.hypot(path[i][0] - path[i - 4][0], path[i][1] - path[i - 4][1]);
+      if (len < minPx) continue; const f = fitLine(path), ins = path.filter(q => inReg[q[1] * w + q[0]]).length / path.length; if (ins < .15) continue;
+      // does the same straight line go on beyond both ends?
+      const t = path.map(q => (q[0] - f.x) * f.u[0] + (q[1] - f.y) * f.u[1]), a = Math.min(...t), b = Math.max(...t), ext = Math.max(50, .6 * len); let hit = 0, tot = 0;
+      for (const [s, d] of [[a, -1], [b, 1]]) { let hh = 0, tt = 0; for (let r = 8; r < ext; r += 3) { const x = f.x + (s + d * r) * f.u[0], y = f.y + (s + d * r) * f.u[1]; if (x < 4 || x > w - 5 || y > h * .92 || y < sf.top[clamp(Math.round(x), 0, w - 1)] + 8) break; tt++; if (P(x, y) > lo * 1.3) hh++; } if (tt > 5 && hh / tt > hit) hit = hh / tt; tot += tt; }
+      const good = lineShare(path, 2.2), dark = contrast(path), edge = path.filter(q => nearFus[q[1] * w + q[0]]).length / path.length, ratio = len / Math.max(1, Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]));
+      if (edge > .5 || dark < .1 / sens || ratio > 2.2) continue;             // the fusion line itself, or etching texture
+      const straight = good > .8 && len > 40, scratch = ins < .6 || (straight && (hit > .55 || ins < .85)) || (good > .7 && len > 110);
+      if (!scratch) {                          // keep the longest part inside the melted region that does not run along the fusion line
+        let a = 0, b = -1, s0 = -1; const okp = path.map(q => cls[q[1] * w + q[0]] > 0 && !nearFus[q[1] * w + q[0]]);
+        for (let i = 0; i <= path.length; i++) { if (okp[i]) { if (s0 < 0) s0 = i; } else if (s0 >= 0) { let e = i; while (e < path.length && !okp[e] && e - i < 12) e++; if (e < path.length && e - i < 12) { i = e; continue; } if (i - s0 > b - a + 1) { a = s0; b = i - 1; } s0 = -1; } }
+        if (b < a) continue; path = path.slice(a, b + 1); len = 0; for (let i = 4; i < path.length; i += 4) len += Math.hypot(path[i][0] - path[i - 4][0], path[i][1] - path[i - 4][1]); if (len < minPx) continue;
+      }
+      out.push({ path: simplify(path, 1), len, straight: good, inside: ins, cont: hit, dark, kind: scratch ? "scratch" : "crack" });
+    }
+    return out.sort((p, q) => q.len * q.dark - p.len * p.dark);
+  }
+  function simplify(p, tol) {               // Douglas-Peucker
+    if (p.length < 3) return p; const a = p[0], b = p[p.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let m = 0, k = 0;
+    for (let i = 1; i < p.length - 1; i++) { const d = l < 1e-6 ? Math.hypot(p[i][0] - a[0], p[i][1] - a[1]) : Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / l; if (d > m) { m = d; k = i; } }
+    return m <= tol ? [a, b] : [...simplify(p.slice(0, k + 1), tol).slice(0, -1), ...simplify(p.slice(k), tol)];
+  }
+  const pathLen = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
+
+  // Bead toes from the surface alone, for sections that are not etched.
+  function toesFromSurface(top, line, w, h) {
+    const dev = new Float32Array(w); for (let x = 0; x < w; x++) dev[x] = Math.max(0, at(line, x) - top[x]);
+    let best = null, x = 0; while (x < w) { if (dev[x] < 4) { x++; continue; } let e = x, gap = 0, A = 0, q = x; while (q < w && gap < w * .03) { if (dev[q] >= 4) { gap = 0; e = q; A += dev[q]; } else gap++; q++; } if (!best || A > best.A) best = { A, x0: x, x1: e }; x = e + 1; }
+    return best && best.x1 - best.x0 > 15 ? [best.x0, best.x1] : [w * .35, w * .65];
+  }
+
+  // ---------- whole pipeline ----------
+  function detect(rgba, w, h, etched, erase, ready) {
+    const im = ready || prepare(rgba, w, h), bar = findBar(im), sf = surface(im, erase); let line = baseline(sf.top, w), fus = null, contrast = null, gs = null, sx;
+    if (etched) {
+      const v = valid(im, sf), F = features(im); gs = guess(im, sf, v, F);
+      if (gs) { line = gs.line; let s = snap(im, F, v.ok, gs.pts, 36); s = snap(im, F, v.ok, s.pts, 24); fus = toToes(s.pts, line); contrast = s.contrast; sx = [fus[0][0], fus[fus.length - 1][0]]; line = baseline(sf.top, w, sx[0], sx[1]); }
+    }
+    if (!fus) { sx = toesFromSurface(sf.top, line, w, h); line = baseline(sf.top, w, sx[0], sx[1]); }
+    return { im, bar, top: sf.top, line, fus, sx, contrast, score: gs && gs.score, support: line.support };
+  }
+  // ---------- message handler: the page calls this in a worker, or directly if workers are blocked ----------
+  let cache = {};
+  function handle(m) {
+    if (m.rgba) cache = { key: m.key, im: prepare(m.rgba, m.w, m.h), w: m.w, h: m.h };
+    if (cache.key !== m.key) return { miss: true };
+    const { w, h, im } = cache;
+    if (m.cmd === "detect") { const d = detect(null, w, h, m.etched, m.erase, im); return { bar: d.bar, top: d.top, line: d.line, fus: d.fus, sx: d.sx, contrast: d.contrast }; }
+    if (m.cmd === "surface") return { top: surface(im, m.erase).top };
+    if (m.cmd === "snap") { const sf = { top: m.top }, v = valid(im, sf), F = features(im); const s = snap(im, F, v.ok, m.fus, 24); return { fus: toToes(s.pts, m.line), contrast: s.contrast }; }
+    if (m.cmd === "measure") {
+      const st = m.st, cls = regions(st, w, h), geo = geometry(st, cls, m.mmpx), lines = findLines(im, cls, st, st.line, m.mmpx, m.sens, m.minCrack);
+      for (const l of lines) { const o = m.kinds.find(k => l.path.some(p => Math.hypot(p[0] - k.x, p[1] - k.y) < 7) || nearPath(l.path, k) < 5); l.status = o ? o.kind : l.kind === "scratch" ? "scratch" : "open"; }
+      const pores = findPores(im, cls, m.mmpx, m.rel, m.minPore, lines.filter(l => l.status === "scratch").map(l => l.path));
+      return { geo, lines, pores };
+    }
+  }
+  function nearPath(p, k) { let b = 1e9; for (let i = 1; i < p.length; i++) { const [x, y] = p[i - 1], u = p[i][0] - x, v = p[i][1] - y, t = clamp(((k.x - x) * u + (k.y - y) * v) / (u * u + v * v || 1), 0, 1); b = Math.min(b, Math.hypot(x + t * u - k.x, y + t * v - k.y)); } return b; }
+  return { handle, nearPath, at, gauss, edt, erode, dilate, open, close, not, label, prepare, otsu, findBar, surface, baseline, valid, features, guess, snap, toToes, resample, regions, geometry, findPores, findLines, toesFromSurface, detect, simplify, pathLen, fillPoly, median, clamp, disc, rng };
+}
+
+</script>
+<script>
+// Small TIFF reader: strips or tiles, 8/16 bit, grey / RGB / palette, none / LZW / Deflate / PackBits.
+async function readTiff(buf) {
+  const d = new DataView(buf), le = d.getUint16(0) === 0x4949, u16 = o => d.getUint16(o, le), u32 = o => d.getUint32(o, le);
+  if (u16(2) !== 42) throw Error("This TIFF variant is not supported (BigTIFF).");
+  const T = {}, size = { 1: 1, 2: 1, 3: 2, 4: 4, 6: 1, 7: 1 }, ifd = u32(4);
+  for (let i = 0, n = u16(ifd); i < n; i++) {
+    const e = ifd + 2 + 12 * i, t = u16(e + 2), c = u32(e + 4), z = size[t]; if (!z) continue;
+    const p = c * z <= 4 ? e + 8 : u32(e + 8), v = []; if (c > 5e6) continue; for (let k = 0; k < c; k++) v.push(z === 1 ? d.getUint8(p + k) : z === 2 ? u16(p + 2 * k) : u32(p + 4 * k)); T[u16(e)] = v;
+  }
+  const w = T[256][0], h = T[257][0], bits = (T[258] || [1])[0], comp = (T[259] || [1])[0], pho = (T[262] || [1])[0], spp = (T[277] || [1])[0], planar = (T[284] || [1])[0], pred = (T[317] || [1])[0];
+  if (w * h > 1.2e8) throw Error("This image is too large.");
+  if (bits !== 8 && bits !== 16) throw Error(bits + "-bit TIFF is not supported. Save it as PNG or JPEG.");
+  if (![1, 5, 8, 32946, 32773].includes(comp) || ![0, 1, 2, 3].includes(pho)) throw Error("This TIFF compression or colour type is not supported. Save it as PNG or JPEG.");
+  const tw = T[322] ? T[322][0] : w, th = T[323] ? T[323][0] : Math.min((T[278] || [h])[0], h), off = T[324] || T[273], cnt = T[325] || T[279], B = bits / 8, ch = planar === 2 ? 1 : spp, across = Math.ceil(w / tw), down = Math.ceil(h / th), raw = new Uint16Array(w * h * spp);
+  for (let k = 0; k < off.length; k++) {
+    let s = new Uint8Array(buf, off[k], cnt ? cnt[k] : buf.byteLength - off[k]); const need = tw * th * ch * B;
+    if (comp === 5) s = lzw(s, need); else if (comp === 32773) s = packbits(s, need);
+    else if (comp !== 1) s = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    const plane = planar === 2 ? Math.floor(k / (across * down)) : 0, q = k % (across * down), x0 = q % across * tw, y0 = Math.floor(q / across) * th, prev = new Uint16Array(ch);
+    for (let y = 0; y < th && y0 + y < h; y++) { prev.fill(0); for (let x = 0; x < tw; x++) for (let c = 0; c < ch; c++) { const o = ((y * tw + x) * ch + c) * B; let v = B === 1 ? s[o] : le ? s[o] | s[o + 1] << 8 : s[o] << 8 | s[o + 1]; if (pred === 2) { v = v + prev[c] & (B === 1 ? 255 : 65535); prev[c] = v; } if (x0 + x < w) raw[((y0 + y) * w + x0 + x) * spp + plane + c] = v || 0; } }
+  }
+  let max = 255; if (bits === 16 && pho !== 3) { max = 1; for (const v of raw) if (v > max) max = v; }    // 12-bit cameras store small numbers
+  const out = new Uint8ClampedArray(w * h * 4), map = T[320], N = 1 << bits;
+  for (let i = 0; i < w * h; i++) {
+    const a = raw[i * spp]; let r, g, b;
+    if (pho === 3) { r = map[a] >> 8; g = map[N + a] >> 8; b = map[2 * N + a] >> 8; } else if (spp >= 3 && pho === 2) { r = a * 255 / max; g = raw[i * spp + 1] * 255 / max; b = raw[i * spp + 2] * 255 / max; } else r = g = b = pho === 0 ? 255 - a * 255 / max : a * 255 / max;
+    out[4 * i] = r; out[4 * i + 1] = g; out[4 * i + 2] = b; out[4 * i + 3] = 255;
+  }
+  return new ImageData(out, w, h);
+  function packbits(s, n) { const o = new Uint8Array(n); let i = 0, j = 0; while (i < s.length && j < n) { let c = s[i++]; if (c > 127) c -= 256; if (c >= 0) { o.set(s.subarray(i, i + c + 1), j); i += c + 1; j += c + 1; } else if (c > -128) { o.fill(s[i++], j, j + 1 - c); j += 1 - c; } } return o; }
+  function lzw(s, n) {
+    const o = new Uint8Array(n), P = new Int32Array(4097), L = new Int32Array(4097), C = new Uint8Array(4097); for (let i = 0; i < 256; i++) { P[i] = -1; L[i] = 1; C[i] = i; }
+    let bit = 0, wd = 9, nx = 258, old = -1, j = 0;
+    const first = c => { while (P[c] >= 0) c = P[c]; return C[c]; };
+    for (;;) {
+      const p = bit >> 3; if (p + 1 >= s.length || j >= n) break;
+      const c = ((s[p] << 16 | s[p + 1] << 8 | (s[p + 2] || 0)) >> 24 - (bit & 7) - wd) & (1 << wd) - 1; bit += wd;
+      if (c === 257) break; if (c === 256) { wd = 9; nx = 258; old = -1; continue; }
+      if (old >= 0 && nx < 4097) { P[nx] = old; L[nx] = L[old] + 1; C[nx] = first(c < nx ? c : old); nx++; }
+      let k = c, e = j + L[c]; j = e; while (k >= 0) { e--; if (e < n) o[e] = C[k]; k = P[k]; }
+      old = c; if (nx >= 511) wd = nx >= 2047 ? 12 : nx >= 1023 ? 11 : 10;
+    }
+    return o;
+  }
+}
+
+</script>
+<script>
+{
+const VERSION = "1.0", C = MicroCore(), $ = i => document.getElementById(i), esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
+const COL = { fus: "#ff3b30", surf: "#35b0ff", base: "#27e07a", pore: "#ffc400", crack: "#ff2bd6", open: "#ff9df0", scr: "#8fe9e4", dim: "#ffffff" };
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem("tsa-" + k); localStorage.setItem("tsa-" + k, v); } catch { return null; } };
+let items = [], cur = null, tool = "move", V = { z: 1, x: 0, y: 0 }, hot = null, drag = null, sel = null, jobs = 0;
+const show = { lines: true, dims: true, pores: true, cracks: true, scr: false };
+
+// ---------- worker ----------
+let worker = null, seq = 0; const waiting = new Map(), local = MicroCore();
+try {
+  worker = new Worker(URL.createObjectURL(new Blob([MicroCore.toString() + ";const c=MicroCore();onmessage=e=>{try{postMessage({n:e.data.n,r:c.handle(e.data)})}catch(x){postMessage({n:e.data.n,e:String(x&&x.message||x)})}}"], { type: "text/javascript" })));
+  worker.onmessage = e => { const w = waiting.get(e.data.n); if (!w) return; waiting.delete(e.data.n); e.data.e ? w[1](Error(e.data.e)) : w[0](e.data.r); };
+  worker.onerror = () => { worker = null; for (const [, w] of waiting) w[2](); waiting.clear(); };
+} catch { worker = null; }
+function post(m) {
+  if (!worker) return new Promise((a, b) => setTimeout(() => { try { a(local.handle(m)); } catch (x) { b(x); } }, 20));
+  return new Promise((a, b) => { const n = ++seq; waiting.set(n, [a, b, () => post(m).then(a, b)]); worker.postMessage({ ...m, n }); });
+}
+async function ask(it, m) {
+  m = { ...m, key: it.id + "/" + (it.rot || 0) }; let r = await post(m);
+  if (r && r.miss) { const c = await pixels(it), k = it.w / c.width, t = Object.assign(document.createElement("canvas"), { width: it.w, height: it.h }), g = t.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, it.w, it.h); r = await post({ ...m, w: it.w, h: it.h, rgba: g.getImageData(0, 0, it.w, it.h).data }); }
+  return r;
+}
+
+// ---------- images ----------
+let last = null;                                                  // only the image in use is kept decoded
+async function pixels(it) {
+  const key = it.id + "/" + (it.rot || 0); if (last && last.key === key) return last.c;
+  let src; const head = new Uint8Array(await it.blob.slice(0, 4).arrayBuffer());
+  if ((head[0] === 73 && head[1] === 73) || (head[0] === 77 && head[1] === 77)) { const im = await readTiff(await it.blob.arrayBuffer()); src = Object.assign(document.createElement("canvas"), { width: im.width, height: im.height }); src.getContext("2d").putImageData(im, 0, 0); }
+  else src = await createImageBitmap(it.blob);
+  const r = it.rot || 0, W = r & 1 ? src.height : src.width, H = r & 1 ? src.width : src.height, c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.rotate(r * Math.PI / 2); g.drawImage(src, -src.width / 2, -src.height / 2);
+  last = { key, c }; const k = Math.min(1, 1600 / Math.max(W, H * 4 / 3)); it.W = W; it.H = H; it.w = Math.round(W * k); it.h = Math.round(H * k); it.k = k;
+  if (!it.thumb || it.trot !== r) { const t = Object.assign(document.createElement("canvas"), { width: 244, height: Math.round(244 * H / W) }); t.getContext("2d").drawImage(c, 0, 0, t.width, t.height); it.thumb = t.toDataURL("image/jpeg", .7); it.trot = r; }
+  return c;
+}
+const fresh = o => ({ etched: true, rel: .5, sens: 1, minPore: 20, minCrack: 60, erase: [], topEdits: [], kinds: [], drawn: [], poresOff: [], ok: false, um: 1000, src: "none", px: 0, done: false, note: "", fusSrc: "none", topSrc: "auto", ...o });
+async function add(files) {
+  const list = [...files]; let first = null, bad = [];
+  for (const f of list) {
+    const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: f.name, blob: f, rot: 0, undo: [], redo: [] };
+    busy(`Opening ${f.name}`);
+    try { await pixels(it); } catch (e) { bad.push(`${f.name}: ${/TIFF|large/.test(e.message) ? e.message : "this file cannot be opened as an image."}`); continue; }
+    if (items.some(i => i.example)) items = items.filter(i => !i.example);
+    const prev = items[items.length - 1]; it.s = fresh(prev ? { etched: prev.s.etched, rel: prev.s.rel, sens: prev.s.sens, minPore: prev.s.minPore, minCrack: prev.s.minCrack, um: prev.s.um } : {}); items.push(it); first ||= it; thumbs();
+    await auto(it); if (first === it) await select(it);
+  }
+  busy(); if (bad.length) tell("Some files were skipped", bad.join("\n")); $("file").value = "";
+}
+async function auto(it) {
+  busy(`Finding the lines in ${it.name}`);
+  try {
+    const d = await ask(it, { cmd: "detect", etched: it.s.etched, erase: it.s.erase }), s = it.s; it.contrast = d.contrast; it.auto = Array.from(d.top);
+    s.line = d.line; s.fus = d.fus; s.sx = d.sx; s.fusSrc = d.fus ? "automatic" : "none"; s.topEdits = []; s.topSrc = s.erase.length ? "corrected" : "automatic";
+    if (d.bar && s.src !== "manual") { s.px = d.bar.px; s.bar = d.bar; s.src = "bar"; }
+    it.top = topOf(it); await measure(it);
+  } catch (e) { it.err = "The automatic search failed on this image. Draw the lines by hand."; console.error(e); if (!it.s.line) { it.s.line = { m: 0, c: it.h / 2 }; it.s.sx = [it.w * .3, it.w * .7]; it.auto = Array(it.w).fill(it.h / 2); it.top = topOf(it); } }
+  busy(); save(it);
+}
+function topOf(it) {
+  const t = Float32Array.from(it.auto);
+  for (const p of it.s.topEdits) { const m = new Map(); for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1][0] < p[i][0] ? [p[i - 1], p[i]] : [p[i], p[i - 1]]; for (let x = Math.max(0, Math.ceil(a[0])); x <= Math.min(it.w - 1, b[0]); x++) { const y = b[0] - a[0] < 1e-6 ? a[1] : a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); m.set(x, Math.min(y, m.get(x) ?? 1e9)); } } for (const [x, y] of m) t[x] = y; }
+  return t;
+}
+const mmpx = it => it.s.px > 0 && it.s.um > 0 ? it.s.um / 1000 / it.s.px : null;
+async function measure(it) {
+  const s = it.s, n = it.run = (it.run || 0) + 1, mm = mmpx(it) || .001;
+  busy("Measuring");
+  try { const r = await ask(it, { cmd: "measure", st: { top: it.top, line: s.line, fus: s.fus, sx: s.sx }, mmpx: mm, rel: s.rel, sens: s.sens, minPore: s.minPore, minCrack: s.minCrack, kinds: s.kinds }); if (n !== it.run) return; it.res = r; it.err = null; } catch (e) { console.error(e); if (n === it.run) it.err = "These lines cannot be measured. Undo the last change."; }
+  busy(); save(it); paint();
+}
+const inPoly = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+const isOff = (it, p) => it.s.poresOff.some(o => inPoly(p.outline, o[0], o[1]));
+function cracks(it) {
+  const a = it.res ? it.res.lines.map((l, i) => ({ path: l.path, status: l.status, i })) : [];
+  it.s.drawn.forEach((p, i) => a.push({ path: p, status: "crack", drawn: i }));
+  let n = 0; for (const l of a) { l.len = C.pathLen(l.path); l.id = l.status === "crack" || l.status === "open" ? "C" + ++n : ""; } return a;
+}
+function row(it) {
+  const s = it.s, mm = mmpx(it), r = it.res, o = { image: it.name, section: s.etched ? "etched" : "unetched", checked_by_user: s.done ? 1 : 0, px_per_mm: mm ? 1 / mm / it.k : null, scale_source: s.src, scale_confirmed: s.ok ? 1 : 0 };
+  if (!r) return o; const g = r.geo, L = v => mm && v != null ? v : null, ps = r.pores.list.filter(p => !isOff(it, p)), off = r.pores.list.filter(p => isOff(it, p)).reduce((a, p) => a + p.area, 0), A = g.region_area_mm2 / ((mm || .001) ** 2), por = v => A ? 100 * Math.max(0, v - off) / A : null, area = ps.reduce((a, p) => a + p.area, 0), cr = cracks(it), yes = cr.filter(c => c.status === "crack"), open = cr.filter(c => c.status === "open"), um = v => mm ? v * mm * 1000 : null;
+  return Object.assign(o, { width_mm: L(g.width_mm), height_mm: L(g.height_mm), depth_mm: L(g.depth_mm), aspect_ratio_w_h: g.aspect_ratio_w_h, dilution_area_pct: g.dilution_area_pct, dilution_depth_pct: g.dilution_depth_pct, bead_area_mm2: L(g.bead_area_mm2), melted_substrate_area_mm2: L(g.melted_substrate_area_mm2), undercut_area_mm2: L(g.undercut_area_mm2),
+    porosity_pct: A ? 100 * area / A : null, porosity_low_pct: por(r.pores.range[0]), porosity_high_pct: por(r.pores.range[1]), porosity_region: s.fus ? "melted region" : "bead above base line", pore_count: ps.length, mean_pore_diameter_um: ps.length ? um(ps.reduce((a, p) => a + Math.sqrt(4 * p.area / Math.PI), 0) / ps.length) : null, max_pore_diameter_um: ps.length ? um(Math.max(...ps.map(p => Math.sqrt(4 * p.area / Math.PI)))) : null,
+    cracks_confirmed: open.length && !yes.length ? null : yes.length, crack_total_length_um: yes.length ? um(yes.reduce((a, c) => a + c.len, 0)) : open.length ? null : 0, crack_max_length_um: yes.length ? um(Math.max(...yes.map(c => c.len))) : open.length ? null : 0, crack_candidates_open: open.length,
+    fusion_line: s.fusSrc, surface_line: s.topSrc, pore_darkness_limit: s.rel, smallest_pore_um: s.minPore, shortest_crack_um: s.minCrack, method_version: VERSION, note: s.note });
+}
+
+// ---------- drawing on the image (viewer and export use the same code) ----------
+function overlay(g, it, u, L, active) {
+  const s = it.s, r = it.res, path = (p, close) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); if (close) g.closePath(); }, two = (c, w) => { g.strokeStyle = "#000a"; g.lineWidth = w + 1.6 * u; g.stroke(); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+  g.lineJoin = g.lineCap = "round"; if (!s.line) return;
+  const base = x => C.at(s.line, x), label = (t, x, y, al = "center", c = "#fff", z = 17) => { g.font = `600 ${z * u}px "Segoe UI",system-ui,Arial,sans-serif`; g.textAlign = al; g.textBaseline = "middle"; g.lineWidth = 4 * u; g.strokeStyle = "#000c"; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+  if (L.pores && r) for (const p of r.pores.list) { path(p.outline, true); if (isOff(it, p)) { g.setLineDash([4 * u, 4 * u]); g.strokeStyle = "#fff9"; g.lineWidth = 1.2 * u; g.stroke(); g.setLineDash([]); } else { g.fillStyle = COL.pore + "38"; g.fill(); g.strokeStyle = COL.pore; g.lineWidth = 1.6 * u; g.stroke(); } }
+  if (L.lines) {
+    path([[0, base(0)], [it.w, base(it.w)]]); g.setLineDash([12 * u, 7 * u]); g.strokeStyle = COL.base; g.lineWidth = 1.8 * u; g.stroke(); g.setLineDash([]);
+    if (it.top) { const a = Math.max(0, Math.floor(s.sx[0])), b = Math.min(it.w - 1, Math.ceil(s.sx[1])), p = []; for (let x = a; x <= b; x++) p.push([x, it.top[x]]); if (p.length > 1) { path(p); two(COL.surf, 2.2 * u); } }
+    if (s.fus) { path(s.fus); two(COL.fus, 2.6 * u); }
+  }
+  for (const c of cracks(it)) { const scr = c.status === "scratch"; if (scr ? !L.scr : !L.cracks || c.status === "ignore") continue; path(c.path); two(scr ? COL.scr : c.status === "open" ? COL.open : COL.crack, (scr ? 1.6 : 3) * u); if (c.status === "open") { g.setLineDash([3 * u, 6 * u]); g.strokeStyle = "#5b0050"; g.lineWidth = 1.4 * u; path(c.path); g.stroke(); g.setLineDash([]); } if (active && active === ckey(c)) { path(c.path); g.strokeStyle = "#fff"; g.lineWidth = 6 * u; g.globalAlpha = .55; g.stroke(); g.globalAlpha = 1; } if (!scr) { const q = c.path[0]; label(c.id + (c.status === "open" ? "?" : ""), q[0] + 14 * u, q[1] - 12 * u, "start", c.status === "open" ? COL.open : "#ffb3f3", 15); } }
+  if (L.dims && r) {
+    const G = r.geo, mm = mmpx(it), f = v => mm ? (v >= 1 ? v.toFixed(2) + " mm" : (v * 1000).toFixed(0) + " µm") : "no scale", arrow = (x0, y0, x1, y1) => { const a = Math.atan2(y1 - y0, x1 - x0), t = 9 * u; path([[x0, y0], [x1, y1]]); two(COL.dim, 1.8 * u); for (const [x, y, d] of [[x0, y0, 1], [x1, y1, -1]]) { path([[x + d * t * Math.cos(a - .4), y + d * t * Math.sin(a - .4)], [x, y], [x + d * t * Math.cos(a + .4), y + d * t * Math.sin(a + .4)]]); two(COL.dim, 1.8 * u); } };
+    const yl = Math.min(it.h - 30 * u, Math.max(G._pd ? G._pd[1] : 0, base(G._x0), base(G._x1)) + 46 * u);
+    g.strokeStyle = "#fffb"; g.lineWidth = u; for (const x of [G._x0, G._x1]) { path([[x, base(x)], [x, yl + 8 * u]]); g.stroke(); }
+    arrow(G._x0, yl, G._x1, yl); label("W " + f(G.width_mm), (G._x0 + G._x1) / 2, yl + 17 * u);
+    if (G.height_mm > 0) { const x = G._xh, y = it.top[Math.round(x)], small = base(x) - y < 34 * u; arrow(x, y, x, base(x)); label("H " + f(G.height_mm), small ? x : x + 10 * u, small ? y - 18 * u : (y + base(x)) / 2, small ? "center" : "start"); }
+    if (G._pd) { const [x, y] = G._pd; arrow(x, base(x), x, y); label("D " + f(G.depth_mm), x + 10 * u, base(x) + (y - base(x)) * .62, "start"); }
+  }
+  if (it.s.bar && L.lines && it.s.src !== "none") { const b = it.s.bar; path([[b.x0, b.y], [b.x0 + b.px, b.y1 ?? b.y]]); g.strokeStyle = s.ok ? COL.base : COL.fus; g.globalAlpha = .55; g.lineWidth = 7 * u; g.stroke(); g.globalAlpha = 1; }
+}
+const mid = p => { const L = C.pathLen(p) / 2; let s = 0; for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s + d >= L) { const f = (L - s) / (d || 1); return { x: p[i - 1][0] + f * (p[i][0] - p[i - 1][0]), y: p[i - 1][1] + f * (p[i][1] - p[i - 1][1]) }; } s += d; } return { x: p[0][0], y: p[0][1] }; };
+const ckey = c => c.drawn != null ? "d" + c.drawn : "a" + c.i;
+const handles = it => { const s = it.s, a = []; if (!s.line) return a; for (const f of [.03, .97]) a.push({ t: "base", f, x: it.w * f, y: C.at(s.line, it.w * f) }); if (s.fus) { const n = 13; s.fus.length > n && C.resample(s.fus, C.pathLen(s.fus) / (n - .5), 0).forEach((p, i, q) => a.push({ t: "fus", i, x: p[0], y: p[1], end: i === 0 ? -1 : i === q.length - 1 ? 1 : 0 })); } else s.sx.forEach((x, i) => a.push({ t: "toe", i, x, y: C.at(s.line, x) })); return a; };
+const cv = $("cv"), ctx = cv.getContext("2d");
+function paint() { if (!paint.q) paint.q = requestAnimationFrame(() => { paint.q = 0; draw(); }); panel(); }
+function draw() {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); if (!cur || !last || last.key !== cur.id + "/" + (cur.rot || 0)) return;
+  const z = V.z * dpr; ctx.setTransform(z, 0, 0, z, V.x * dpr, V.y * dpr); ctx.imageSmoothingEnabled = V.z * cur.k < 3; ctx.imageSmoothingQuality = "high"; ctx.drawImage(last.c, 0, 0, cur.w, cur.h);
+  const u = 1 / V.z; overlay(ctx, cur, u, show, sel);
+  if (show.lines && tool === "move") for (const h of handles(cur)) { ctx.beginPath(); ctx.arc(h.x, h.y, 6 * u, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = h.t === "fus" ? COL.fus : h.t === "base" ? COL.base : COL.surf; ctx.stroke(); }
+  if (drag && drag.pts) { ctx.beginPath(); drag.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3 * u; ctx.stroke(); }
+  if (drag && drag.circle) { const c = drag.circle; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fillStyle = "#35b0ff55"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * u; ctx.stroke(); }
+}
+function fit() { if (!cur) return; const W = cv.clientWidth, H = cv.clientHeight, z = Math.min(W / cur.w, H / cur.h); V = { z, x: (W - cur.w * z) / 2, y: (H - cur.h * z) / 2, fit: true }; paint(); }
+function zoom(f, x = cv.clientWidth / 2, y = cv.clientHeight / 2) { const z = C.clamp(V.z * f, .1, 20), k = z / V.z; V = { z, x: x - (x - V.x) * k, y: y - (y - V.y) * k }; paint(); }
+
+// ---------- tools ----------
+const TOOLS = [["move", "Move and adjust", "Drag a white point to correct a line. Drag the image to move it, scroll to zoom. Click a pore to remove it or bring it back."], ["fus", "Draw fusion line", "Draw the fusion line from the left toe to the right toe in one stroke."], ["surf", "Draw surface", "Draw over the part of the surface that is wrong. Use this to bridge a pore that is open to the surface."], ["crack", "Draw crack", "Draw along a crack that was not found. It counts as confirmed."], ["erase", "Remove spatter", "Drag a circle over a particle that is stuck to the surface."], ["scale", "Set scale", "Draw along the scale bar from end to end, then enter its length on the right."]];
+$("tools").innerHTML = TOOLS.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join("") + `<i></i><button data-a="snap">Snap line to edge</button><button data-a="undo">Undo</button><button data-a="redo">Redo</button><button data-a="auto">Start over</button><button data-a="rot">Rotate</button><button data-a="out" aria-label="Zoom out">−</button><button data-a="in" aria-label="Zoom in">+</button><button data-a="fit">Fit</button>`;
+function setTool(t) { tool = t; for (const b of $("tools").querySelectorAll("[data-t]")) b.setAttribute("aria-pressed", b.dataset.t === t); $("hint").textContent = TOOLS.find(q => q[0] === t)[2]; $("view").classList.toggle("draw", t !== "move"); draw(); }
+$("tools").onclick = e => { const b = e.target.closest("button"); if (!b) return; b.dataset.t ? setTool(b.dataset.t) : act(b.dataset.a); };
+const snapState = it => JSON.stringify(it.s), remember = it => { it.undo.push(snapState(it)); if (it.undo.length > 60) it.undo.shift(); it.redo = []; };
+async function restore(it, from, to) { if (!from.length) return; const er = JSON.stringify(it.s.erase); to.push(snapState(it)); it.s = JSON.parse(from.pop()); if (JSON.stringify(it.s.erase) !== er) it.auto = Array.from((await ask(it, { cmd: "surface", erase: it.s.erase })).top); it.top = topOf(it); fields(); await measure(it); }
+async function act(a) {
+  const it = cur; if (a === "in") return zoom(1.4); if (a === "out") return zoom(1 / 1.4); if (a === "fit") return fit(); if (!it || jobs) return;
+  if (a === "undo") return restore(it, it.undo, it.redo); if (a === "redo") return restore(it, it.redo, it.undo);
+  if (a === "auto") { remember(it); Object.assign(it.s, { erase: [], topEdits: [], kinds: [], drawn: [], poresOff: [], done: false }); await auto(it); return fields(), paint(); }
+  if (a === "rot") { it.rot = ((it.rot || 0) + 1) % 4; it.undo = []; it.redo = []; it.s = fresh({ etched: it.s.etched, rel: it.s.rel, sens: it.s.sens, minPore: it.s.minPore, minCrack: it.s.minCrack, um: it.s.um, note: it.s.note }); it.res = null; await pixels(it); await auto(it); thumbs(); fields(); return fit(); }
+  if (a === "snap" && it.s.fus) { remember(it); busy("Searching near the line"); const r = await ask(it, { cmd: "snap", top: it.top, line: it.s.line, fus: it.s.fus }); it.s.fus = r.fus; it.contrast = r.contrast; it.s.fusSrc = "corrected"; ends(it); busy(); return measure(it); }
+}
+const ends = it => { const f = it.s.fus; if (f && f.length > 1) it.s.sx = [Math.min(f[0][0], f[f.length - 1][0]), Math.max(f[0][0], f[f.length - 1][0])]; };
+const pos = e => { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { sx: x, sy: y, x: (x - V.x) / V.z, y: (y - V.y) / V.z }; };
+const ptr = new Map();
+cv.onpointerdown = e => {
+  if (!cur || !cur.s.line) return; try { cv.setPointerCapture(e.pointerId); } catch {} const p = pos(e); ptr.set(e.pointerId, p);
+  if (ptr.size === 2) { const [a, b] = [...ptr.values()]; drag = { pinch: Math.hypot(a.sx - b.sx, a.sy - b.sy), V: { ...V }, cx: (a.sx + b.sx) / 2, cy: (a.sy + b.sy) / 2 }; return draw(); }
+  if (tool === "move" || e.button === 1 || e.shiftKey) {
+    const h = tool === "move" && !jobs && show.lines && handles(cur).map(h => ({ h, d: Math.hypot(h.x - p.x, h.y - p.y) * V.z })).sort((a, b) => a.d - b.d)[0];
+    drag = h && h.d < (e.pointerType === "touch" ? 24 : 13) ? { h: h.h, start: p, s0: JSON.parse(snapState(cur)) } : { pan: p, V: { ...V } }; return;
+  }
+  if (jobs) return; drag = tool === "erase" ? { circle: { x: p.x, y: p.y, r: 6 } } : { pts: [[p.x, p.y]] }; draw();
+};
+cv.onpointermove = e => {
+  const p = pos(e); if (ptr.has(e.pointerId)) ptr.set(e.pointerId, p); if (!drag) return;
+  if (drag.pinch) { if (ptr.size < 2) return; const [a, b] = [...ptr.values()], k = Math.hypot(a.sx - b.sx, a.sy - b.sy) / drag.pinch, z = C.clamp(drag.V.z * k, .1, 20), r = z / drag.V.z, cx = (a.sx + b.sx) / 2, cy = (a.sy + b.sy) / 2; V = { z, x: cx - (drag.cx - drag.V.x) * r, y: cy - (drag.cy - drag.V.y) * r }; return draw(); }
+  if (drag.pan) { V = { z: V.z, x: drag.V.x + p.sx - drag.pan.sx, y: drag.V.y + p.sy - drag.pan.sy }; drag.moved ||= Math.hypot(p.sx - drag.pan.sx, p.sy - drag.pan.sy) > 4; return draw(); }
+  if (drag.circle) drag.circle.r = Math.max(6, Math.hypot(p.x - drag.circle.x, p.y - drag.circle.y));
+  else if (drag.pts) { const q = drag.pts[drag.pts.length - 1]; if (tool === "scale") drag.pts = [drag.pts[0], [p.x, p.y]]; else if (Math.hypot(p.x - q[0], p.y - q[1]) * V.z > 2) drag.pts.push([p.x, p.y]); }
+  else if (drag.h) { drag.moved = true; bend(cur, drag, p); }
+  draw();
+};
+function bend(it, d, p) {
+  const s = it.s, h = d.h, o = d.s0;
+  if (h.t === "toe") { s.sx = [...o.sx]; s.sx[h.i] = C.clamp(p.x, 2, it.w - 3); s.sx.sort((a, b) => a - b); }
+  if (h.t === "base") { const x0 = it.w * .03, x1 = it.w * .97, y0 = h.f < .5 ? p.y : C.at(o.line, x0), y1 = h.f < .5 ? C.at(o.line, x1) : p.y, m = (y1 - y0) / (x1 - x0); s.line = { m, c: y0 - m * x0 }; if (o.fus) { s.fus = C.toToes(o.fus, s.line); ends(it); } }
+  if (h.t === "fus") {                                             // move the point; the shift fades out towards the neighbouring points
+    const f = o.fus, L = [0]; for (let i = 1; i < f.length; i++) L.push(L[i - 1] + Math.hypot(f[i][0] - f[i - 1][0], f[i][1] - f[i - 1][1])); const T = L[L.length - 1], n = 12, t = h.i / n * T, g = T / n * 1.35, dx = p.x - h.x, dy = h.end ? C.at(s.line, p.x) - h.y : p.y - h.y;
+    s.fus = f.map((q, i) => { const a = Math.abs(L[i] - t) / g, w = a >= 1 ? 0 : .5 + .5 * Math.cos(Math.PI * a); return [q[0] + dx * w, q[1] + dy * w]; }); ends(it);
+  }
+}
+cv.onpointerup = cv.onpointercancel = async e => {
+  const p = pos(e); ptr.delete(e.pointerId); const d = drag, it = cur; if (!d) return; if (d.pinch) { if (!ptr.size) drag = null; return; } drag = null; const s = it.s;
+  const commit = s0 => { it.undo.push(s0); it.redo = []; };
+  if (d.pan) {
+    if (d.moved || tool !== "move" || !it.res) return; const q = [p.x, p.y], hit = it.res.pores.list.find(o => inPoly(o.outline, q[0], q[1]));
+    const near = cracks(it).filter(c => c.status !== "ignore" && (c.status !== "scratch" || show.scr)).map(c => ({ c, d: C.nearPath(c.path, { x: q[0], y: q[1] }) * V.z })).sort((a, b) => a.d - b.d)[0];
+    if (near && near.d < 9 && show.cracks) { sel = ckey(near.c); paint(); const li = $("lines").querySelector(".on"); if (li) li.scrollIntoView({ block: "nearest" }); return; }
+    if (hit && show.pores) { remember(it); if (isOff(it, hit)) s.poresOff = s.poresOff.filter(o => !inPoly(hit.outline, o[0], o[1])); else s.poresOff.push(q); save(it); paint(); } return;
+  }
+  if (d.h) { if (!d.moved) return; commit(JSON.stringify(d.s0)); if (d.h.t === "fus") { s.fus = C.toToes(s.fus, s.line); s.fusSrc = "corrected"; ends(it); } return measure(it); }
+  const before = snapState(it);
+  if (d.circle) { s.erase.push(d.circle); commit(before); s.topSrc = "corrected"; busy("Finding the surface"); it.auto = Array.from((await ask(it, { cmd: "surface", erase: s.erase })).top); it.top = topOf(it); busy(); return measure(it); }
+  if (C.pathLen(d.pts) * V.z < 8) return draw();
+  if (tool === "scale") { const [a, b] = d.pts; s.px = Math.hypot(b[0] - a[0], b[1] - a[1]); s.bar = { x0: a[0], y: a[1], px: b[0] - a[0], y1: b[1] }; s.src = "manual"; s.ok = false; commit(before); fields(); setTool("move"); $("sum").focus(); $("sum").select(); return measure(it); }
+  if (tool === "crack") { s.drawn.push(C.simplify(C.resample(d.pts, 3, 0), .8)); commit(before); save(it); return paint(); }
+  if (tool === "surf") { s.topEdits.push(C.simplify(d.pts, .5)); s.topSrc = "corrected"; commit(before); it.top = topOf(it); return measure(it); }
+  if (tool === "fus") { let f = d.pts; if (f[0][0] > f[f.length - 1][0]) f = f.reverse(); if (f[f.length - 1][0] - f[0][0] < 20) return draw(); s.fus = C.toToes(C.resample(f, 3), s.line); s.fusSrc = "drawn"; ends(it); commit(before); setTool("move"); return measure(it); }
+};
+cv.addEventListener("wheel", e => { e.preventDefault(); const p = pos(e); zoom(Math.exp(-C.clamp(e.deltaY, -100, 100) * .003), p.sx, p.sy); }, { passive: false });
+addEventListener("keydown", e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $("dlg").open) return; const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); act(e.shiftKey ? "redo" : "undo"); } else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); act("redo"); } else if (k === "escape") { drag = null; setTool("move"); } });
+
+// ---------- side panel ----------
+const fmt = (v, n = 1) => v == null || !isFinite(v) ? "–" : v.toFixed(n), len = v => v == null ? "–" : v >= 1 ? v.toFixed(2) + " mm" : (v * 1000).toFixed(0) + " µm";
+function panel() {
+  const it = cur; for (const b of $("tools").querySelectorAll("[data-a=undo],[data-a=redo],[data-a=snap]")) b.disabled = !it || (b.dataset.a === "snap" ? !it.s.fus : !it[b.dataset.a].length);
+  if (!it) return; const r = row(it), s = it.s, w = [];
+  $("name").textContent = it.name; if (it.example) w.push("This is a drawn example, not a real sample. Add your own images to start.");
+  if (it.err) w.push(it.err); if (s.etched && s.fusSrc === "automatic" && it.contrast != null && it.contrast < 1) w.push("The fusion line is hard to see here, so the automatic line may be wrong. Check it before you use depth and dilution.");
+  if (s.fusSrc === "automatic" && s.sx[1] - s.sx[0] > .85 * it.w) w.push("The automatic fusion line fills almost the whole image. It is probably wrong: draw it by hand.");
+  const mm = mmpx(it); if (mm && s.minPore / 1000 / mm < 4) w.push(`At this scale one pixel is ${(mm * 1000).toFixed(1)} µm, so pores near ${s.minPore} µm are not reliable.`);
+  $("warn").innerHTML = w.map(t => `<p class="note">${esc(t)}</p>`).join("");
+  $("key").innerHTML = [["Width", len(r.width_mm)], ["Height", len(r.height_mm)], ["Depth", len(r.depth_mm), s.fus ? "" : "needs a fusion line"], ["Dilution (area)", fmt(r.dilution_area_pct) + (r.dilution_area_pct == null ? "" : " %"), r.dilution_depth_pct == null ? "" : `by depth ${fmt(r.dilution_depth_pct)} %`], ["Porosity", fmt(r.porosity_pct) + " %", r.porosity_low_pct == null ? "" : `range ${fmt(r.porosity_low_pct)} to ${fmt(r.porosity_high_pct)} %${s.fus ? "" : ", bead above base line"}`], ["Pores", r.pore_count ?? "–", r.max_pore_diameter_um ? `largest ${r.max_pore_diameter_um.toFixed(0)} µm` : ""], ["Confirmed cracks", r.cracks_confirmed ?? "–", r.crack_total_length_um ? `${r.crack_total_length_um.toFixed(0)} µm in total` : r.crack_candidates_open ? "not decided yet" : ""], ["Width / height", fmt(r.aspect_ratio_w_h)]].map(k => `<div><dt>${k[0]}</dt><dd>${esc(k[1])}<small>${esc(k[2] || "")}</small></dd></div>`).join("");
+  $("scalenote").hidden = s.ok; $("scalenote").textContent = !(s.px > 0) ? "No scale bar was found. Use Set scale and draw along the bar." : s.src === "manual" ? "Enter what the bar stands for, then confirm." : `Found a bar of ${(s.px / it.k).toFixed(0)} pixels. Check that its label says ${s.um} µm, then confirm.`;
+  const cr = cracks(it), li = cr.filter(c => c.status !== "ignore" && (c.status !== "scratch" || show.scr)), op = cr.filter(c => c.status === "open").length, sc = cr.filter(c => c.status === "scratch").length, ig = cr.filter(c => c.status === "ignore").length;
+  $("crackinfo").textContent = (op ? `${op} candidate${op > 1 ? "s" : ""} to decide.` : cr.some(c => c.status === "crack") ? "All candidates are decided." : "No crack candidate is open.") + (sc && !show.scr ? ` ${sc > 1 ? sc + " lines were taken as scratches" : "1 line was taken as a scratch"}. Turn on Scratches below the image to check.` : "") + (ig ? ` ${ig} ignored.` : "");
+  $("allno").hidden = op < 2; const keep = $("lines").scrollTop; $("lines").innerHTML = li.map(c => `<li class="${sel === ckey(c) ? "on" : ""}" data-k="${ckey(c)}"><b>${c.id || "Scratch"}</b> · ${mm ? (c.len * mm * 1000).toFixed(0) + " µm" : c.len.toFixed(0) + " px"}${c.drawn != null ? " · drawn" : ""}<div class="seg">${c.drawn != null ? '<button data-s="remove">Remove</button>' : [["crack", "Crack"], ["scratch", "Scratch"], ["ignore", "Ignore"]].map(b => `<button data-s="${b[0]}" aria-pressed="${c.status === b[0]}">${b[1]}</button>`).join("")}</div></li>`).join(""); $("lines").scrollTop = keep;
+  table();
+}
+$("lines").onclick = e => {
+  const li = e.target.closest("li"), b = e.target.closest("button"), it = cur; if (!li) return; const c = cracks(it).find(c => ckey(c) === li.dataset.k); if (!c) return; sel = li.dataset.k;
+  if (!b) { const m = mid(c.path); if (V.z * 200 < cv.clientWidth) V.z = Math.max(V.z, 1.6); V = { z: V.z, x: cv.clientWidth / 2 - m.x * V.z, y: cv.clientHeight / 2 - m.y * V.z }; return paint(); }
+  remember(it); if (b.dataset.s === "remove") { it.s.drawn.splice(c.drawn, 1); sel = null; save(it); return paint(); }
+  const l = it.res.lines[c.i], was = l.status, m = mid(c.path); it.s.kinds = it.s.kinds.filter(k => C.nearPath(c.path, k) >= 5); it.s.kinds.push({ ...m, kind: b.dataset.s }); l.status = b.dataset.s;
+  if ((was === "scratch") !== (l.status === "scratch")) measure(it); else { save(it); paint(); }
+};
+$("allno").onclick = () => { const it = cur; remember(it); for (const c of cracks(it)) if (c.status === "open") { it.s.kinds.push({ ...mid(c.path), kind: "ignore" }); it.res.lines[c.i].status = "ignore"; } save(it); paint(); };
+function fields() { const it = cur, s = it && it.s; if (!s) return; $("spx").value = s.px ? +(s.px / it.k).toFixed(1) : ""; $("sum").value = s.um; $("sok").checked = s.ok; $("etched").checked = s.etched; $("rel").value = s.rel; $("relv").textContent = Math.round(s.rel * 100) + " %"; $("sens").value = s.sens; $("sensv").textContent = s.sens; $("minpore").value = s.minPore; $("mincrack").value = s.minCrack; $("note").value = s.note; $("done").checked = s.done; }
+const num = v => { const n = parseFloat(String(v).replace(",", ".")); return n > 0 && isFinite(n) ? n : null; };
+const bind = (id, fn, re = true, ev = "change") => $(id).addEventListener(ev, async () => { const it = cur; if (!it) return; const b = snapState(it); if (fn(it, $(id)) === false) return fields(); it.undo.push(b); it.redo = []; fields(); if (re) await measure(it); else { save(it); paint(); } });
+bind("spx", (it, e) => { const n = num(e.value); if (!n) return false; it.s.px = n * it.k; it.s.src = "manual"; it.s.bar = null; it.s.ok = false; });
+bind("sum", (it, e) => { const n = num(e.value); if (!n) return false; it.s.um = n; it.s.ok = false; });
+bind("sok", (it, e) => { if (!mmpx(it)) { e.checked = false; return false; } it.s.ok = e.checked; }, false);
+bind("rel", (it, e) => { it.s.rel = +e.value; }); bind("sens", (it, e) => { it.s.sens = +e.value; });
+$("rel").oninput = e => $("relv").textContent = Math.round(e.target.value * 100) + " %"; $("sens").oninput = e => $("sensv").textContent = e.target.value;
+bind("minpore", (it, e) => { const n = num(e.value); if (!n) return false; it.s.minPore = n; }); bind("mincrack", (it, e) => { const n = num(e.value); if (!n) return false; it.s.minCrack = n; });
+bind("done", (it, e) => { it.s.done = e.checked; }, false); $("note").oninput = e => { if (cur) { cur.s.note = e.target.value; save(cur); } };
+$("etched").onchange = async e => { const it = cur; if (!it) return; remember(it); it.s.etched = e.target.checked; await auto(it); fields(); paint(); };
+$("layers").innerHTML = [["lines", "Lines", COL.fus], ["dims", "Dimensions", "#9aa4b1"], ["pores", "Pores", COL.pore], ["cracks", "Cracks and candidates", COL.crack], ["scr", "Scratches", COL.scr]].map(l => `<label><input type="checkbox" id="L${l[0]}" data-l="${l[0]}" ${show[l[0]] ? "checked" : ""}><s style="background:${l[2]}"></s>${l[1]}</label>`).join("");
+$("layers").onchange = e => { show[e.target.dataset.l] = e.target.checked; paint(); };
+function busy(t) { jobs = t ? 1 : 0; $("busy").hidden = !t; $("busy").textContent = t ? t + "…" : ""; }
+const state = it => !it.res ? "waiting" : it.s.done ? "checked" : "not checked";
+function thumbs() { $("thumbs").innerHTML = items.map(i => `<button data-i="${i.id}" aria-pressed="${i === cur}"><img alt="" src="${i.thumb || ""}"><b>${esc(i.name)}</b><span>${state(i)}</span></button>`).join(""); }
+$("thumbs").onclick = e => { const b = e.target.closest("button"); if (b && !jobs) select(items.find(i => i.id === b.dataset.i)); };
+async function select(it) { cur = it; sel = null; thumbs(); if (!it) return paint(); await pixels(it); fields(); setTool("move"); fit(); if (!it.res) await measure(it); }
+const COLS = [["Image", r => r.image], ["Width (mm)", r => fmt(r.width_mm, 2)], ["Height (mm)", r => fmt(r.height_mm, 3)], ["Depth (mm)", r => fmt(r.depth_mm, 3)], ["Dilution, area (%)", r => fmt(r.dilution_area_pct)], ["Porosity (%)", r => fmt(r.porosity_pct)], ["Cracks", r => r.cracks_confirmed ?? "open"], ["Scale", r => r.scale_confirmed ? "confirmed" : "check"], ["Lines", r => r.checked_by_user ? "checked" : "check"]];
+function table() { $("th").innerHTML = "<tr>" + COLS.map(c => `<th>${c[0]}</th>`).join("") + "</tr>"; $("tb").innerHTML = items.map(i => { const r = row(i); return "<tr>" + COLS.map(c => `<td>${esc(c[1](r))}</td>`).join("") + "</tr>"; }).join(""); const t = $("thumbs").querySelectorAll("button"); items.forEach((i, k) => { if (t[k]) t[k].lastElementChild.textContent = state(i); }); }
+
+// ---------- export ----------
+const KEYS = "image section checked_by_user px_per_mm scale_source scale_confirmed width_mm height_mm depth_mm aspect_ratio_w_h dilution_area_pct dilution_depth_pct bead_area_mm2 melted_substrate_area_mm2 undercut_area_mm2 porosity_pct porosity_low_pct porosity_high_pct porosity_region pore_count mean_pore_diameter_um max_pore_diameter_um cracks_confirmed crack_total_length_um crack_max_length_um crack_candidates_open fusion_line surface_line pore_darkness_limit smallest_pore_um shortest_crack_um method_version note".split(" ");
+function csv(keys, rows, f = $("fmt").value) {
+  const de = f === "de", sep = f === "tab" ? "\t" : de ? ";" : ",", dec = de || (f === "tab" && $("fmt").value === "de"), cell = v => { if (v == null || v === "" || (typeof v === "number" && !isFinite(v))) return ""; if (typeof v === "number") { const t = String(+v.toFixed(4)); return dec ? t.replace(".", ",") : t; } v = String(v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return /["\n\r,;\t]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return "\ufeff" + [keys.join(sep), ...rows.map(r => keys.map(k => cell(r[k])).join(sep))].join("\r\n") + "\r\n";
+}
+const poreRows = () => items.flatMap(it => { const mm = mmpx(it); if (!it.res || !mm) return []; return it.res.pores.list.filter(p => !isOff(it, p)).map((p, i) => ({ image: it.name, pore: i + 1, x_px: p.cx / it.k, y_px: p.cy / it.k, area_um2: p.area * mm * mm * 1e6, equivalent_diameter_um: Math.sqrt(4 * p.area / Math.PI) * mm * 1000, elongation: p.el, position: p.cy < C.at(it.s.line, p.cx) ? "above base line" : "below base line" })); });
+const crackRows = () => items.flatMap(it => { const mm = mmpx(it); if (!mm) return []; return cracks(it).map(c => { const a = c.path[0], b = c.path[c.path.length - 1]; let g = Math.atan2(a[1] - b[1], b[0] - a[0]) * 180 / Math.PI; if (g < 0) g += 180; if (g >= 180) g -= 180; return { image: it.name, id: c.id, decision: { crack: "confirmed crack", open: "open candidate", scratch: "scratch", ignore: "ignored" }[c.status], source: c.drawn != null ? "drawn" : "automatic", length_um: c.len * mm * 1000, angle_deg: g, x_start_px: a[0] / it.k, y_start_px: a[1] / it.k, x_end_px: b[0] / it.k, y_end_px: b[1] / it.k }; }); });
+const PK = "image pore x_px y_px area_um2 equivalent_diameter_um elongation position".split(" "), CK = "image id decision source length_um angle_deg x_start_px y_start_px x_end_px y_end_px".split(" ");
+async function annotated(it) {
+  const src = await pixels(it), Z = Math.min(1, 6000 / it.W), W = Math.round(it.W * Z), H = Math.round(it.H * Z), u = W / 1600, fh = Math.round(236 * u), c = Object.assign(document.createElement("canvas"), { width: W, height: H + fh }), g = c.getContext("2d"), r = row(it), k = W / it.w;
+  g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, W, H); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); g.scale(k, k); overlay(g, it, 1.15 * u / k, show); g.restore();
+  g.fillStyle = "#fff"; g.fillRect(0, H, W, fh); g.textBaseline = "alphabetic"; const T = (t, x, y, z, b, col = "#10131a") => { g.fillStyle = col; g.font = `${b ? 650 : 400} ${z * u}px "Segoe UI",system-ui,Arial,sans-serif`; g.textAlign = "start"; g.fillText(t, x * u, H + y * u); };
+  let nm = it.name; if (nm.length > 70) nm = nm.slice(0, 67) + "…"; T(nm, 32, 42, 25, 1); T(`${r.section === "etched" ? "Etched" : "Unetched"} section${it.example ? ", drawn example" : ""}. ${r.scale_confirmed ? "Scale confirmed" : "Scale NOT confirmed"} (${fmt(r.px_per_mm, 1)} px/mm). ${it.s.done ? "Lines checked by user." : "Lines not checked by user."}`, 32, 72, 18, 0, r.scale_confirmed && it.s.done ? "#525b69" : "#b30f1c");
+  const vals = [["Width", len(r.width_mm)], ["Height", len(r.height_mm)], ["Depth", len(r.depth_mm)], ["Dilution, area", r.dilution_area_pct == null ? "–" : fmt(r.dilution_area_pct) + " %"], ["Dilution, depth", r.dilution_depth_pct == null ? "–" : fmt(r.dilution_depth_pct) + " %"], ["Porosity", fmt(r.porosity_pct) + " %"], ["Pores", String(r.pore_count ?? "–")], ["Confirmed cracks", r.cracks_confirmed == null ? "undecided" : r.cracks_confirmed + (r.crack_total_length_um ? ` (${r.crack_total_length_um.toFixed(0)} µm)` : "")]];
+  vals.forEach((v, i) => { T(v[0], 32 + i * 192, 116, 17, 0, "#525b69"); T(v[1], 32 + i * 192, 148, 25, 1); });
+  let x = 32; const leg = [[COL.surf, "surface", show.lines], [COL.base, "base line", show.lines], [COL.fus, "fusion line", show.lines && it.s.fus], [COL.pore, "pores", show.pores], [COL.crack, "confirmed crack", show.cracks], [COL.open, "open candidate (?)", show.cracks], [COL.scr, "scratch", show.scr]]; for (const [col, t, on] of leg) if (on) { g.fillStyle = col; g.fillRect(x * u, H + 186 * u, 26 * u, 7 * u); T(t, x + 34, 196, 17, 0); x += 34 + g.measureText(t).width / u + 30; }
+  T(`Track section analyzer ${VERSION}. Porosity of the ${r.porosity_region || "bead"}, pores from ${it.s.minPore} µm.`, 32, 224, 15, 0, "#525b69"); return new Promise(a => c.toBlob(a, "image/png"));
+}
+const stem = n => n.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120) || "image";
+let dl = null, hosted = !!(self.claude && claude.use); if (hosted) claude.use("downloads").then(d => dl = d, () => {});
+async function give(filename, data, table) {
+  if (hosted && dl) { try { return await dl.save({ filename, data }); } catch (e) { if (e && e.code === "declined") return; if (e && e.code === "rate_limited") return tell("Please wait a moment", "Another file is still being saved. Try again in a few seconds."); } }
+  if (!hosted) { const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: "text/csv" })); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return; }
+  if (table) { tell("Copy the table", "This page cannot save files for you here. Copy the table and paste it into Excel, or use the single-file version of this tool."); const t = document.createElement("textarea"); t.readOnly = true; t.value = table.replace("\ufeff", ""); $("db").append(t); $("dcopy").hidden = false; $("dcopy").onclick = () => navigator.clipboard.writeText(t.value).then(() => $("dcopy").textContent = "Copied", () => { t.focus(); t.select(); $("dcopy").textContent = "Press Ctrl+C"; }); }
+  else if (/png$/.test(filename)) { tell("Save the annotated image", "This page cannot save files for you here. Right-click the picture (or hold it on a phone) and choose Save image."); const i = new Image; i.alt = filename; i.src = URL.createObjectURL(data); $("db").append(i); }
+  else tell("Not available here", "This page cannot save a ZIP file here. Save the images and the CSV one by one, or use the single-file version of this tool.");
+}
+function tell(t, p) { $("dt").textContent = t; $("dp").textContent = p; $("dp").style.whiteSpace = "pre-line"; $("db").textContent = ""; $("dcopy").hidden = true; $("dcopy").textContent = "Copy for Excel"; if (!$("dlg").open) $("dlg").showModal(); }
+$("dclose").onclick = () => $("dlg").close();
+const table3 = (name, k, r) => give(name, csv(k, r), csv(k, r, "tab"));
+$("csv").onclick = () => table3("track_results.csv", KEYS, items.map(row)); $("csvp").onclick = () => table3("track_pores.csv", PK, poreRows()); $("csvc").onclick = () => table3("track_cracks.csv", CK, crackRows());
+$("png").onclick = async () => { if (cur && cur.res) give(stem(cur.name) + "_annotated.png", await annotated(cur)); };
+$("zip").onclick = async () => {
+  if (jobs) return; const files = [["track_results.csv", csv(KEYS, items.map(row))], ["track_pores.csv", csv(PK, poreRows())], ["track_cracks.csv", csv(CK, crackRows())]], used = new Set;
+  for (const it of items) if (it.res) { busy(`Drawing ${it.name}`); let n = stem(it.name) + "_annotated.png", q = 2; while (used.has(n)) n = `${stem(it.name)}_${q++}_annotated.png`; used.add(n); files.push([n, await annotated(it)]); }
+  if (cur) await pixels(cur); busy(); paint(); give("track_analysis.zip", await zip(files));
+};
+async function zip(files) {                                      // stored, not compressed: PNG is compressed already
+  const T = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; }), enc = new TextEncoder, out = [], dir = []; let off = 0; const D = new Date, dt = D.getFullYear() - 1980 << 9 | D.getMonth() + 1 << 5 | D.getDate(), tm = D.getHours() << 11 | D.getMinutes() << 5 | D.getSeconds() >> 1;
+  for (const [name, data] of files) {
+    const b = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : enc.encode(data), n = enc.encode(name); let c = -1; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ c >>> 8; c = (c ^ -1) >>> 0;
+    const h = (sig, extra) => { const v = new DataView(new ArrayBuffer(extra ? 46 : 30)); let o = 0; const w2 = x => { v.setUint16(o, x, true); o += 2; }, w4 = x => { v.setUint32(o, x, true); o += 4; }; w4(sig); if (extra) w2(20); w2(20); w2(0x800); w2(0); w2(tm); w2(dt); w4(c); w4(b.length); w4(b.length); w2(n.length); w2(0); if (extra) { w2(0); w2(0); w2(0); w4(0); w4(off); } return v; };
+    dir.push(h(0x02014b50, true), n); out.push(h(0x04034b50), n, b); off += 30 + n.length + b.length;
+  }
+  const size = dir.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true); return new Blob([...out, ...dir, e], { type: "application/zip" });
+}
+
+// ---------- keep the work in this browser ----------
+const db = new Promise(a => { try { const r = indexedDB.open("track-section-analyzer", 1); r.onupgradeneeded = () => r.result.createObjectStore("images", { keyPath: "id" }); r.onsuccess = () => a(r.result); r.onerror = r.onblocked = () => a(null); } catch { a(null); } });
+db.then(d => { if (!d) $("keep").textContent = "This browser does not keep your work: save the results before you close the page."; });
+const later = {}; function save(it) { if (it.example || !items.includes(it)) return; clearTimeout(later[it.id]); later[it.id] = setTimeout(async () => { const d = await db; if (d && items.includes(it)) try { d.transaction("images", "readwrite").objectStore("images").put({ id: it.id, name: it.name, blob: it.blob, rot: it.rot, s: it.s, auto: it.auto, contrast: it.contrast, thumb: it.thumb, trot: it.trot, W: it.W, H: it.H, w: it.w, h: it.h, k: it.k, res: it.res }); } catch (e) { console.warn(e); } }, 300); }
+async function drop(id) { const d = await db; if (d) { const s = d.transaction("images", "readwrite").objectStore("images"); id ? s.delete(id) : s.clear(); } }
+$("del").onclick = async () => { if (!cur || jobs) return; const i = items.indexOf(cur); drop(cur.id); items.splice(i, 1); if (!items.length) return example(); select(items[Math.min(i, items.length - 1)]); };
+let armed = 0; $("clear").onclick = async e => { if (jobs) return; if (!armed) { armed = setTimeout(() => { armed = 0; e.target.textContent = "Remove all images"; }, 4000); e.target.textContent = "Click again to remove"; return; } clearTimeout(armed); armed = 0; e.target.textContent = "Remove all images"; items = []; await drop(); example(); };
+
+// ---------- drawn example with known values ----------
+async function example() {
+  const w = 1600, h = 1200, R = C.rng(11), c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d"), y0 = 560, mel = new Path2D("M470 560 C520 470 640 418 800 416 C965 418 1080 480 1130 560 C1090 690 960 772 800 776 C640 772 510 690 470 560Z");
+  g.fillStyle = "#2b2f33"; g.fillRect(0, 0, w, h); g.fillStyle = "#cfcfca"; g.fillRect(0, y0, w, h - y0); for (let i = 0; i < 42000; i++) { g.fillStyle = R() < .55 ? "#8f918f" : "#f2f2ee"; g.fillRect(R() * w, y0 + 3 + R() * (h - y0), 2 + R() * 4, 1.5 + R() * 2.5); }
+  g.save(); g.clip(mel); g.fillStyle = "#d9c9b2"; g.fillRect(400, 380, 800, 420); for (let i = 0; i < 6000; i++) { g.fillStyle = R() < .5 ? "#cdbca4" : "#e4d6c1"; g.fillRect(430 + R() * 740, 400 + R() * 390, 2 + R() * 3, 2); } g.restore(); g.fillStyle = "#15171a"; for (const [x, y, r] of [[640, 560, 26], [735, 660, 17], [905, 520, 31], [1000, 610, 14], [860, 700, 20], [590, 640, 11], [780, 480, 12], [960, 690, 9]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  g.strokeStyle = "#2a2623"; g.lineWidth = 3.2; g.lineJoin = "round"; g.beginPath(); [[812, 560], [806, 584], [815, 606], [803, 630], [809, 655], [797, 684], [802, 706]].forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); g.strokeStyle = "#6b6a66"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(1015, 500); g.lineTo(1330, 1060); g.stroke();
+  g.fillStyle = "#fff"; g.fillRect(930, 1098, 650, 82); g.fillStyle = "#000"; g.fillRect(950, 1118, 600, 3); g.fillRect(950, 1110, 3, 19); g.fillRect(1547, 1110, 3, 19); g.font = "30px Arial"; g.fillText("1 mm", 1212, 1160);
+  const it = { id: "example", name: "Drawn example", example: true, rot: 0, undo: [], redo: [], s: fresh(), blob: await new Promise(a => c.toBlob(a, "image/png")) }; items = [it]; await pixels(it); cur = it; thumbs(); fields(); setTool("move"); fit(); await auto(it); fields(); fit();
+}
+
+// ---------- start ----------
+$("file").onchange = e => add(e.target.files);
+let depth = 0; addEventListener("dragenter", e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { depth++; $("drop").hidden = false; } }); addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; $("drop").hidden = true; } }); addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => { e.preventDefault(); depth = 0; $("drop").hidden = true; if (e.dataTransfer.files.length) add(e.dataTransfer.files); });
+$("ver").textContent = VERSION; $("fmt").value = store("fmt") || "int"; $("fmt").onchange = e => store("fmt", e.target.value);
+const seen = new ResizeObserver(() => { if (V.fit) fit(); else draw(); }); seen.observe($("view")); setTool("move");
+(async () => {
+  const d = await db; let old = []; if (d) old = await new Promise(a => { const r = d.transaction("images").objectStore("images").getAll(); r.onsuccess = () => a(r.result); r.onerror = () => a([]); });
+  if (!old.length) return example(); items = old.map(o => ({ ...o, undo: [], redo: [] })).sort((a, b) => a.id < b.id ? -1 : 1); for (const it of items) if (it.auto) it.top = topOf(it);
+  for (const it of items) if (!it.s.line) { await pixels(it); await auto(it); } await select(items[0]); thumbs();
+})();
+self.TSA = { get V() { return V; }, get items() { return items; }, row, csv, KEYS, annotated };
+
+}
+</script></body></html>
